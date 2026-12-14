@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Symfony For Sale · révisions</title>
+  <meta name="description" content="Cours complet, simulateurs interactifs, scène 3D et quiz pour réviser le TP Symfony For Sale (Programmation Web S5, Symfony 7.4).">
+  <meta name="claude:search" content="Symfony 7.4, TP Symfony For Sale, cours, quiz, Doctrine, Twig, formulaires, Voter, workflow, Codeception, GitLab CI, GrumPHP">
+  <meta name="theme-color" content="#c8371e">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8371e'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='700' font-size='15' text-anchor='middle' fill='white'%3Esf%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="top">
+    <a class="brand" href="#/" aria-label="Symfony For Sale, accueil"><span class="brand-mark" aria-hidden="true">sf</span><span>Symfony For Sale<small>Révisions · Programmation Web S5</small></span></a>
+    <nav class="nav" id="nav" aria-label="Navigation principale">
+      <a href="#/" data-nav="home" data-ico="home">Accueil</a>
+      <a href="#/cours" data-nav="cours" data-ico="book">Cours</a>
+      <a href="#/atelier" data-nav="atelier" data-ico="flask">Atelier</a>
+      <a href="#/memo" data-nav="memo" data-ico="cards">Mémo</a>
+      <a href="#/quiz" data-nav="quiz" data-ico="quiz">Quiz</a>
+    </nav>
+    <div class="top-right">
+      <button type="button" class="search-btn" data-search aria-label="Rechercher (Ctrl+K)" data-ico="search"><span class="lbl">Rechercher</span><kbd>Ctrl K</kbd></button>
+      <button type="button" class="icon-btn burger" aria-label="Menu" aria-expanded="false" aria-controls="nav"></button>
+    </div>
+  </header>
+  <div class="readbar" id="readbar" aria-hidden="true"></div>
+  <main id="main" tabindex="-1"></main>
+
+  <div class="pal-bg" id="pal" hidden>
+    <div class="pal" role="dialog" aria-modal="true" aria-label="Recherche">
+      <div class="pal-in"><span aria-hidden="true" data-ico="search"></span><input id="palIn" type="text" placeholder="Chapitre, notion, simulateur…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palRes" aria-autocomplete="list" aria-label="Rechercher dans le site"><kbd>Échap</kbd></div>
+      <div class="pal-res" id="palRes" role="listbox" aria-label="Résultats"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+  <script src="assets/js/kit.js"></script>
+  <script src="assets/js/chapters-a.js"></script>
+  <script src="assets/js/chapters-b.js"></script>
+  <script src="assets/js/questions.js"></script>
+  <script src="assets/js/scene3d.js"></script>
+  <script src="assets/js/widgets.js"></script>
+  <script src="assets/js/quiz.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
