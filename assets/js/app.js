@@ -71,49 +71,54 @@
     const read = readSet(), last = store.get("last", null);
     const resume = last && CHAPTERS.some((c) => c.id === last) ? last : (CHAPTERS.find((c) => !read.has(c.id)) || CHAPTERS[0]).id;
     const W = Widgets.META;
+    const pct = Math.round((read.size / CHAPTERS.length) * 100);
     main.innerHTML = `
-      <section class="band hero"><div class="wrap hero-grid">
-        <div>
-          <span class="eyebrow">Programmation Web · S5 · Symfony 7.4</span>
-          <h1>Révise <code>Symfony For Sale</code> en le faisant tourner.</h1>
-          <p class="lede">Tout le TP de M. Cutrona en 17 chapitres : du <code>symfony new</code> jusqu'au workflow des annonces. Chaque notion se manipule dans un simulateur, puis se vérifie au quiz.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#/cours/${resume}">${icon("book")}${read.size ? "Reprendre le cours" : "Commencer le cours"}</a>
-            <a class="btn" href="#/quiz">${icon("quiz")}Lancer le quiz</a>
+      <section class="band hero"><div class="wrap">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <span class="eyebrow">Programmation Web · S5 · Symfony 7.4</span>
+            <h1>Révise <code>Symfony For Sale</code> en le <em>faisant tourner.</em></h1>
+            <p class="lede">Tout le TP de M. Cutrona en ${CHAPTERS.length} leçons : du <code>symfony new</code> jusqu'au workflow des annonces. Chaque notion se manipule dans un simulateur, puis se vérifie au quiz.</p>
+            <div class="hero-meta">
+              <div class="metric"><b>${CHAPTERS.length}</b><span>leçons</span></div>
+              <div class="metric"><b>${QUESTIONS.length}</b><span>questions</span></div>
+              <div class="metric"><b>${Widgets.list.length}</b><span>simulateurs</span></div>
+            </div>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#/cours/${resume}">${read.size ? "Reprendre le cours" : "Commencer le cours"} <span class="arr">${icon("right")}</span></a>
+              <a class="btn" href="#/quiz">Lancer le quiz</a>
+            </div>
+            <div class="course-progress"><div class="bar"><i style="width:${pct}%"></i></div><span>${read.size} / ${CHAPTERS.length} leçons lues</span></div>
           </div>
-          <div class="hero-meta">
-            <div class="metric"><b>${CHAPTERS.length}</b><span>chapitres</span></div>
-            <div class="metric"><b>${QUESTIONS.length}</b><span>questions</span></div>
-            <div class="metric"><b>${Widgets.list.length}</b><span>simulateurs</span></div>
-          </div>
+          <div class="hero-stage" style="${ART.style(0)}"><div data-journey aria-label="Parcours 3D d'une requête dans Symfony" role="region"></div></div>
         </div>
-        <div data-journey aria-label="Parcours 3D d'une requête dans Symfony" role="region"></div>
+        <nav class="tabs" aria-label="Sections"><a class="on" href="#/">Leçons</a><a href="#/atelier">Atelier</a><a href="#/memo">Mémo</a><a href="#/quiz">Quiz</a></nav>
       </div></section>
 
-      <section class="band" aria-labelledby="h-route"><div class="wrap">
-        <div class="sec-head"><div><h2 id="h-route">Le parcours</h2><p>Dans l'ordre du TP. L'anneau montre ta maîtrise au quiz, la coche signale un chapitre lu jusqu'au bout.</p></div>
+      <section class="band lessons-band" aria-labelledby="h-route"><div class="wrap">
+        <div class="sec-head"><div><h2 id="h-route">Le parcours</h2><p>Dans l'ordre du TP. L'anneau montre ta maîtrise au quiz, la coche signale une leçon lue jusqu'au bout.</p></div>
         <a class="btn" href="#/cours">${icon("list")}Vue d'ensemble</a></div>
-        <div class="route">${CHAPTERS.map((c, i) => {
+        <ol class="route">${CHAPTERS.map((c, i) => {
           const m = Quiz.mastery(c.id), r = read.has(c.id);
-          return `<a class="step ${r ? "done" : ""}" href="#/cours/${c.id}">
-            <span class="ring">${ring(m)}<span>${r ? icon("check") : String(i + 1).padStart(2, "0")}</span></span>
-            <span><h3>${esc(c.title)}</h3><p>${esc(c.short)}</p>
-            <span class="tags"><span class="pill">${Quiz.count(c.id)} questions</span>${hasWidget(c) || c.id === "categories" ? `<span class="pill acc">${icon(c.id === "categories" ? "cube" : "beaker")}${c.id === "categories" ? "3D" : "simulateur"}</span>` : ""}${m ? `<span class="pill">${Math.round(m * 100)} %</span>` : ""}</span></span>
-          </a>`;
-        }).join("")}</div>
+          return `<li><a class="step ${r ? "done" : ""}" href="#/cours/${c.id}">
+            <span class="step-art" style="${ART.style(i)}">${ART.html(i)}<span class="step-n">${String(i + 1).padStart(2, "0")}</span></span>
+            <span class="step-body"><span class="step-k">Leçon ${i + 1}${hasWidget(c) || c.id === "categories" ? ` · ${c.id === "categories" ? "schéma 3D" : "simulateur"}` : ""}</span><h3>${esc(c.title)}</h3><p>${esc(c.short)}</p></span>
+            <span class="step-side"><span class="pill">${Quiz.count(c.id)} q.</span><span class="ring" title="Maîtrise quiz : ${Math.round(m * 100)} %">${ring(m)}<span>${r ? icon("check") : ""}</span></span></span>
+          </a></li>`;
+        }).join("")}</ol>
       </div></section>
 
       <section class="band lab-band" aria-labelledby="h-lab"><div class="wrap">
         <div class="sec-head"><div><h2 id="h-lab">L'atelier</h2><p>Onze simulateurs pour casser les choses sans rien casser : un terminal, GrumPHP, le routeur, le profileur Doctrine, la CI, le voter, le workflow…</p></div>
-        <a class="btn" href="#/atelier" style="color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent);background:transparent">${icon("flask")}Ouvrir l'atelier</a></div>
+        <a class="btn btn-on-dark" href="#/atelier">${icon("flask")}Ouvrir l'atelier</a></div>
         <div class="lab-grid">${Widgets.list.map((k) => `<a class="lab-card" href="#/atelier/${k}"><span class="lc-ico">${icon(W[k].icon)}</span><b>${W[k].title}</b><span>${W[k].sub}</span></a>`).join("")}</div>
       </div></section>
 
       <section class="band quiz-band" aria-labelledby="h-quiz"><div class="wrap qb-grid">
         <div>
-          <h2 id="h-quiz" style="font-size:clamp(28px,3.4vw,44px);letter-spacing:-.03em;margin:0 0 10px">${QUESTIONS.length} questions pour l'examen.</h2>
-          <p style="margin:0 0 20px;color:#ffffffd6;font-size:18px;max-width:32em">QCM, vrai ou faux, réponses libres, classements : séries, multiplicateur, records, et un mode qui ne rejoue que tes erreurs.</p>
-          <div class="hero-actions"><a class="btn btn-ink" href="#/quiz">${icon("play")}Jouer maintenant</a><a class="btn" href="#/memo" style="background:transparent;color:#fff">${icon("cards")}Réviser le mémo</a></div>
+          <h2 id="h-quiz">${QUESTIONS.length} questions pour l'examen.</h2>
+          <p class="qb-lede">QCM, vrai ou faux, réponses libres, classements : séries, multiplicateur, records, et un mode qui ne rejoue que tes erreurs.</p>
+          <div class="hero-actions"><a class="btn btn-ink" href="#/quiz">${icon("play")}Jouer maintenant</a><a class="btn btn-on-dark" href="#/memo">${icon("cards")}Réviser le mémo</a></div>
         </div>
         <div class="qb-modes">
           <div><b>Entraînement</b><span>Par chapitre, sans chrono</span></div>
@@ -125,7 +130,6 @@
       ${footer()}`;
     const j = Scene3D.mountJourney($("[data-journey]", main));
     onLeave(() => j.destroy());
-    tilt($$(".step", main));
   }
   const footer = () => `<footer class="foot"><span>Révisions · TP « Symfony For Sale », Programmation Web S5</span><span>Ta progression reste dans ce navigateur. <kbd>Ctrl</kbd> <kbd>K</kbd> pour chercher.</span></footer>`;
 
@@ -144,7 +148,7 @@
   function courseIndex() {
     const read = readSet();
     main.innerHTML = `<div class="container">
-      <div class="chapter-head"><div class="kicker">Cours</div><h1>Les 17 chapitres du TP</h1>
+      <div class="chapter-head"><div class="kicker">Cours</div><h1>Les ${CHAPTERS.length} leçons du TP</h1>
       <p class="lead">Chaque chapitre suit une partie du sujet : explications, code commenté, pièges, travail à réaliser, l'essentiel à retenir et un simulateur quand c'est utile.</p></div>
       <div class="tbl"><table><thead><tr><th>N°</th><th>Chapitre</th><th>Contenu</th><th>Quiz</th><th>Lu</th></tr></thead><tbody>
       ${CHAPTERS.map((c, i) => `<tr><td><b style="font-family:var(--mono)">${String(i + 1).padStart(2, "0")}</b></td><td><a href="#/cours/${c.id}"><b>${esc(c.title)}</b></a><br><span style="color:var(--muted);font-size:14px">${esc(c.short)}</span></td><td>${c.sections.length} sections${hasWidget(c) ? " · simulateur" : ""}${c.id === "categories" ? " · schéma 3D" : ""}</td><td>${Quiz.count(c.id)} q. · ${Math.round(Quiz.mastery(c.id) * 100)} %</td><td>${read.has(c.id) ? `<span style="color:var(--good)">${icon("check")}<span class="sr">lu</span></span>` : `<span style="color:var(--muted)">–</span>`}</td></tr>`).join("")}
@@ -160,13 +164,15 @@
     main.innerHTML = `
       <div class="course">
         <aside class="side" aria-label="Chapitres">
-          <button type="button" class="side-toggle" aria-expanded="false">${icon("list")}<span>Chapitre ${i + 1} sur ${CHAPTERS.length}</span>${icon("down")}</button>
-          <h4>Chapitres</h4>
+          <button type="button" class="side-toggle" aria-expanded="false">${icon("list")}<span>Leçon ${i + 1} sur ${CHAPTERS.length}</span>${icon("down")}</button>
+          <div class="side-card" style="${ART.style(i)}">${ART.html(i, true)}</div>
+          <div class="side-meta"><b>Symfony For Sale</b><span>${read.size} / ${CHAPTERS.length} leçons lues</span><div class="bar"><i style="width:${Math.round((read.size / CHAPTERS.length) * 100)}%"></i></div></div>
+          <h4>Leçons</h4>
           <ol>${CHAPTERS.map((x, k) => `<li><a href="#/cours/${x.id}" data-ch="${x.id}" class="${x.id === id ? "on" : ""}" ${x.id === id ? 'aria-current="page"' : ""}><span class="n">${String(k + 1).padStart(2, "0")}</span><span>${esc(x.title)}</span><span class="ok">${read.has(x.id) ? icon("check") : ""}</span></a></li>`).join("")}</ol>
         </aside>
         <article class="article">
           <header class="ch-head">
-            <div class="crumbs"><a href="#/cours">Cours</a><span aria-hidden="true">/</span><span>Chapitre ${i + 1}</span></div>
+            <div class="crumbs"><a href="#/cours">Cours</a><span aria-hidden="true">/</span><span>Leçon ${i + 1}</span></div>
             <h1>${esc(c.title)}</h1>
             <p class="lead">${c.lead}</p>
             <div class="meta"><span class="pill">${icon(c.icon)}${c.sections.length} sections</span><span class="pill">${Quiz.count(c.id)} questions</span>${hasWidget(c) ? `<span class="pill acc">${icon("beaker")}simulateur intégré</span>` : ""}</div>
@@ -176,7 +182,7 @@
             ${c.todo && c.todo.length ? Kit.todo(c.id, c.todo) : ""}
             ${c.retenir && c.retenir.length ? `<div class="retenir"><h2>À retenir</h2><ul>${c.retenir.map((r) => `<li>${r}</li>`).join("")}</ul></div>` : ""}
           </div>
-          <div class="ch-cta"><div><b>Teste-toi sur ce chapitre</b><p>${Quiz.count(c.id)} questions, corrections détaillées.</p></div><a class="btn btn-primary" href="#/quiz?ch=${c.id}">${icon("quiz")}Quiz du chapitre</a></div>
+          <div class="ch-cta"><div><b>Teste-toi sur cette leçon</b><p>${Quiz.count(c.id)} questions, corrections détaillées.</p></div><a class="btn btn-primary" href="#/quiz?ch=${c.id}">${icon("quiz")}Quiz du chapitre</a></div>
           <nav class="ch-nav" aria-label="Chapitres voisins">
             ${prev ? `<a href="#/cours/${prev.id}"><span>${icon("left")} Précédent</span><b>${esc(prev.title)}</b></a>` : "<span></span>"}
             ${next ? `<a class="next" href="#/cours/${next.id}"><span>Suivant ${icon("right")}</span><b>${esc(next.title)}</b></a>` : `<a class="next" href="#/quiz"><span>Fin du cours ${icon("right")}</span><b>Passer l'examen blanc</b></a>`}
