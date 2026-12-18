@@ -2,7 +2,7 @@
    Moteur de quiz — modes, score, séries, vies, records
    ========================================================= */
 (function () {
-  const STORE_KEY = "nourrit-combraque-quiz-v1";
+  const STORE_KEY = "nourrit-combraque-quiz-v2";
   const { esc, icon } = Kit;
   const fmt = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

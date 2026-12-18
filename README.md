@@ -8,7 +8,7 @@ Toutes les révisions du semestre 5 au même endroit. Le menu principal (à la r
 | [`mr509/`](mr509/) | MR509 · Modélisation mathématique et statistique (F. Blanchard) | 13 leçons, 139 questions, modules interactifs |
 | [`mr507/`](mr507/) | MR507A · Données massives et machine learning (F. Blanchard) | 10 leçons, 99 questions, modules interactifs |
 | [`mr518/`](mr518/) | MR518 · Qualité algorithmique (TD 1 à 3) | 12 leçons, 168 questions, 12 audios, 29 algos en pseudo-code |
-| [`symfony/`](symfony/) | Programmation Web · Symfony For Sale (Symfony 7.4) | 17 chapitres, 206 questions, scène 3D, 11 simulateurs |
+| [`symfony/`](symfony/) | Programmation Web · Symfony For Sale (Symfony 7.4) | 17 chapitres, 218 questions, scène 3D, 11 simulateurs |
 
 ## Structure
 

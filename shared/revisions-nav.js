@@ -40,11 +40,11 @@
     },
     {
       key: "symfony", code: "WEB", name: "Symfony", full: "Programmation Web · Symfony For Sale",
-      prof: "Symfony 7.4", path: "symfony/", lessons: 17, questions: 206,
+      prof: "Symfony 7.4", path: "symfony/", lessons: 17, questions: 218,
       colors: ["#a7f3d0", "#16a36f", "#0f7a55"],
       blurb: "Comprendre le pourquoi de chaque outil du TP : Composer, Doctrine, formulaires, sécurité, voters, workflow.",
       extras: ["Scène 3D", "11 simulateurs"],
-      readKey: "nc-read", quizKey: "nourrit-combraque-quiz-v1"
+      readKey: "nc-read", quizKey: "nourrit-combraque-quiz-v2"
     }
   ];
 
