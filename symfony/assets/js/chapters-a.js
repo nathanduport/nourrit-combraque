@@ -1,1076 +1,630 @@
 /* =========================================================
-   Cours — partie 1 : du projet vide aux performances
+   Cours — partie 1 : comprendre les fondations
+   Chaque chapitre explique POURQUOI le TP utilise un outil,
+   à quoi il sert et comment il fonctionne à l'intérieur.
    ========================================================= */
 (function () {
-  const { C, note, todo, table, widget, DL } = Kit;
+  const { C, note, table, widget, DL } = Kit;
   const h = String.raw;
-  const BT = "`";
   const CH = (window.CHAPTERS = window.CHAPTERS || []);
 
   /* ------------------------------------------------------- 1 */
   CH.push({
-    id: "setup", icon: "terminal", title: "Mise en place de l'environnement", short: "Symfony CLI, Composer, symfony new",
-    lead: "Avant la première ligne de code : vérifier la machine, créer le projet Symfony 7.4 et lancer le serveur local.",
+    id: "setup", icon: "terminal", title: "PHP, Composer et Symfony : les fondations", short: "requête PHP, contrôleur frontal, Composer, Flex, environnements",
+    lead: "Avant d'écrire du Symfony, il faut comprendre ce que fait PHP quand une requête arrive, et pourquoi un framework change tout.",
+    question: "Pourquoi utiliser un framework comme Symfony plutôt que des fichiers PHP écrits à la main ?",
     sections: [
-      { id: "objectifs", title: "Ce que le TP fait construire", html: h`
-<p>Le TP « Symfony For Sale » construit, séance après séance, un site de <strong>petites annonces</strong> : des annonces rangées par catégories, publiées par des utilisateurs inscrits, que d'autres peuvent aimer, avec un cycle de vie (brouillon, publiée, fermée, archivée).</p>
-${table(["Brique", "Rôle dans le projet", "Chapitre"], [
-  ["PHP 8.4 · Composer · Symfony CLI", "exécuter, installer les dépendances, servir le site", "1"],
-  ["Git · GitLab · GrumPHP", "versionner, contrôler chaque commit", "2 · 3"],
-  ["PostgreSQL dans Docker", "base de données de développement", "4"],
-  ["Doctrine · Foundry", "entités, migrations, données de test", "5 · 8"],
-  ["Contrôleurs · Twig · Formulaires", "pages, gabarits, saisie et validation", "6 · 7"],
-  ["KnpPaginator", "pagination côté SQL", "9"],
-  ["Codeception · GitLab CI", "tests automatisés et intégration continue", "10 · 11"],
-  ["Security · Voters · VerifyEmail", "connexion, droits, inscription", "13 · 14"],
-  ["UX Twig/Live Components · Workflow", "likes en direct, états d'une annonce", "16 · 17"]
+      { id: "requete", title: "Ce qui se passe quand PHP reçoit une requête", html: h`
+<p>PHP fonctionne en mode <strong>« partage de rien »</strong> (<em>share nothing</em>) : à chaque requête HTTP, le serveur démarre un script, construit toutes ses variables, répond, puis <strong>oublie tout</strong>. Aucune variable ne survit d'une requête à l'autre.</p>
+<p>Avec des fichiers PHP isolés (<code>liste.php</code>, <code>annonce.php?id=3</code>…), chaque page refait tout elle-même : connexion à la base, vérification de l'utilisateur, en-têtes, gestion d'erreur. Le code se duplique, et un oubli (une vérification de droit absente sur une seule page) devient une faille.</p>
+<p>Un framework résout ce problème en imposant <strong>un seul chemin</strong> pour toutes les requêtes. Les règles communes (sécurité, erreurs, journalisation) sont écrites une seule fois et s'appliquent partout.</p>
+${note("info", "Pourquoi Symfony est rapide malgré tout", h`<p>Puisque PHP oublie tout entre deux requêtes, relire et analyser toute la configuration YAML à chaque fois serait très lent. Symfony <strong>compile</strong> donc sa configuration et son conteneur de services en classes PHP stockées dans <code>var/cache/</code>. Les requêtes suivantes chargent directement ce code déjà prêt. C'est pour ça qu'il faut parfois « vider le cache » après un changement de configuration.</p>`)}
+` },
+      { id: "frontal", title: "Le contrôleur frontal et le noyau", html: h`
+<p>Toutes les requêtes arrivent dans <code>public/index.php</code>, le <strong>contrôleur frontal</strong>. Il ne contient presque rien : il crée le <code>Kernel</code> (le noyau) et lui confie la requête.</p>
+${C("text", "le trajet d'une requête")`
+navigateur ──HTTP──▶ public/index.php
+                        │  crée Request (objet) à partir de $_GET, $_POST, $_SERVER…
+                        ▼
+                     Kernel::handle(Request)
+                        │  1. routeur : quelle route correspond à l'URL ?
+                        │  2. sécurité : qui est l'utilisateur, a-t-il le droit ?
+                        │  3. appel du contrôleur choisi
+                        ▼
+                     Response (objet) ──▶ envoyée au navigateur
+`}
+<p>Le point clé : Symfony transforme le HTTP « brut » (tableaux superglobaux <code>$_GET</code>, <code>$_POST</code>, fonctions <code>header()</code>, <code>echo</code>) en <strong>objets</strong> <code>Request</code> et <code>Response</code>. On peut alors tester un contrôleur sans serveur web : on lui donne une <code>Request</code> fabriquée, on inspecte la <code>Response</code> obtenue.</p>
+${note("exam", null, h`<p>« À quoi sert <code>public/index.php</code> ? » → C'est l'unique point d'entrée HTTP. Seul le dossier <code>public/</code> est exposé par le serveur web : le code source (<code>src/</code>), la configuration et le fichier <code>.env</code> restent inaccessibles depuis le navigateur.</p>`)}
+` },
+      { id: "composer", title: "Composer : gérer les dépendances", html: h`
+<p>Un projet Symfony utilise des centaines de bibliothèques. Les télécharger à la main serait ingérable : chacune dépend d'autres bibliothèques, dans des versions précises. <strong>Composer</strong> calcule automatiquement un ensemble de versions compatibles entre elles. C'est la <em>résolution de dépendances</em>.</p>
+${table(["Fichier", "Rôle", "Versionné ?"], [
+  ["<code>composer.json</code>", "ce que <strong>tu demandes</strong> : des contraintes comme <code>^7.4</code>", "oui"],
+  ["<code>composer.lock</code>", "ce qui a été <strong>réellement installé</strong> : la version exacte de chaque paquet", "oui"],
+  ["<code>vendor/</code>", "le code téléchargé", "non : on le régénère avec <code>composer install</code>"]
 ])}
-${note("info", "Convention du TP", h`<p>Le code (classes, méthodes, variables, routes) s'écrit <strong>en anglais</strong> ; l'interface affichée à l'utilisateur est en français.</p>`)}
+<p><strong>Pourquoi versionner le <code>.lock</code> ?</strong> Sans lui, deux personnes qui font <code>composer install</code> à une semaine d'écart pourraient obtenir des versions différentes. Avec lui, toute l'équipe, la CI et la production ont exactement le même code. <code>install</code> respecte le <code>.lock</code> ; <code>update</code> le recalcule.</p>
+<p><strong>Les contraintes de version</strong> suivent le <em>versionnage sémantique</em> MAJEUR.MINEUR.CORRECTIF : <code>^7.4</code> accepte 7.4, 7.5… mais pas 8.0, car un changement de version majeure peut casser la compatibilité.</p>
+<p><strong>L'autoload.</strong> Composer génère aussi <code>vendor/autoload.php</code>. Grâce à la norme <strong>PSR-4</strong>, la classe <code>App\Controller\AdvertisementController</code> est cherchée dans <code>src/Controller/AdvertisementController.php</code>. Plus aucun <code>require</code> à écrire : un nom de classe donne directement le chemin du fichier.</p>
 ` },
-      { id: "iut", title: "Travailler sur les machines de l'IUT", html: h`
-<p>Le répertoire personnel est monté en <strong>NFS</strong> : il est lent pour un projet Symfony qui contient des milliers de petits fichiers (<code>vendor/</code>, <code>var/cache/</code>). On travaille donc dans <code>/working/votre_login</code>, sur le disque local de la machine.</p>
-<p>Conséquence : le dépôt distant devient ta sauvegarde. Chaque séance suit la même routine.</p>
-${C("bash", "début de séance")`
-cd /working/votre_login
-git clone <url-du-depot> symfony-for-sale   # première fois sur cette machine
-cd symfony-for-sale
-git pull                                    # sinon : récupérer le travail
-composer install                            # vendor/ n'est pas versionné
-`}
-${C("bash", "fin de séance")`
-git status
-git add .
-git commit -m "feat(advertisement): add pagination"
-git push
-`}
-${note("warn", null, h`<p>Oublier le <code>git push</code> en fin de séance, c'est perdre son travail si la machine change. <code>vendor/</code> et <code>var/</code> ne sont jamais versionnés : on les régénère avec <code>composer install</code>.</p>`)}
+      { id: "flex", title: "Flex, les recettes et --webapp", html: h`
+<p>Installer un paquet ne suffit pas : il faut souvent le configurer. <strong>Symfony Flex</strong> est un plugin Composer qui applique une <strong>recette</strong> à chaque installation. Il crée le fichier de configuration dans <code>config/packages/</code>, ajoute les variables dans <code>.env</code> et parfois un service dans <code>compose.yaml</code>.</p>
+<p>C'est l'application du principe <strong>« convention plutôt que configuration »</strong> : un paquet fonctionne dès son installation avec des réglages raisonnables, et on ne modifie que ce qui diffère.</p>
+<p><code>symfony new --webapp</code> installe d'un coup tout ce qu'une application web classique utilise (Twig, Doctrine, Form, Security, Mailer…). Sans <code>--webapp</code>, on obtient un squelette minimal, adapté par exemple à une API.</p>
+${note("info", "Symfony CLI n'est pas Symfony", h`<p>La commande <code>symfony</code> est un <strong>outil</strong> installé sur la machine : il crée des projets, vérifie PHP, lance un serveur local en HTTPS et transmet au projet les adresses des conteneurs Docker. Le <strong>framework</strong>, lui, est une bibliothèque installée dans <code>vendor/</code>, propre à chaque projet.</p>`)}
 ` },
-      { id: "cli", title: "Symfony CLI et Composer", html: h`
-<p>L'exécutable <code>symfony</code> (Symfony CLI) n'est pas le framework : c'est un outil qui crée des projets, vérifie la configuration PHP, lance un serveur web local en HTTPS et injecte les variables des conteneurs Docker.</p>
-${C("bash")`
-symfony check:requirements --verbose   # extensions PHP, php.ini…
-mv ~/.symfony5 ~/.config/symfony-cli   # ancien dossier de configuration déplacé
-composer about                          # Composer répond-il ?
-composer self-update                    # dernière version de Composer
-`}
-<p><strong>Composer</strong> gère les dépendances PHP : il lit <code>composer.json</code> (ce que tu demandes), écrit <code>composer.lock</code> (les versions exactes installées) et remplit <code>vendor/</code>. Le fichier <code>.lock</code> est versionné pour que toute l'équipe et la CI installent exactement les mêmes versions.</p>
-${table(["Commande", "Effet"], [
-  ["<code>composer install</code>", "installe les versions du <code>composer.lock</code>"],
-  ["<code>composer require vendor/pkg</code>", "ajoute une dépendance (et exécute sa recette Flex)"],
-  ["<code>composer require --dev vendor/pkg</code>", "dépendance de développement seulement (outils, tests)"],
-  ["<code>composer update</code>", "met à jour selon les contraintes et réécrit le <code>.lock</code>"],
-  ["<code>composer update --lock</code>", "recalcule seulement l'empreinte du <code>.lock</code> après une modification de <code>composer.json</code>"]
+      { id: "env", title: "Environnements et fichier .env", html: h`
+<p>Une même application tourne dans plusieurs contextes. Chacun a sa propre configuration : c'est la variable <code>APP_ENV</code>.</p>
+${table(["APP_ENV", "Usage", "Particularités"], [
+  ["<code>dev</code>", "développement", "barre de débogage, erreurs détaillées, cache reconstruit automatiquement"],
+  ["<code>test</code>", "tests automatisés", "base de données séparée, e-mails interceptés"],
+  ["<code>prod</code>", "production", "cache figé, aucune information interne affichée en cas d'erreur"]
 ])}
-` },
-      { id: "new", title: "Créer le projet", html: h`
-${C("bash")`
-symfony new --version=7.4 --webapp symfony-for-sale
-cd symfony-for-sale
-symfony serve        # https://127.0.0.1:8000
-`}
-<p><code>--webapp</code> installe le « pack » complet d'une application web : Twig, Doctrine, Form, Validator, Security, Mailer, Messenger, AssetMapper, Stimulus et Turbo, MakerBundle, la barre de débogage… <code>symfony new</code> initialise aussi un <strong>dépôt Git</strong> avec un premier commit.</p>
-<p>Symfony Flex exécute une <strong>recette</strong> pour chaque paquet installé : elle ajoute des fichiers de configuration dans <code>config/packages/</code>, des variables dans <code>.env</code> et parfois des services Docker dans <code>compose.yaml</code>.</p>
-${note("tip", null, h`<p><code>symfony serve -d</code> lance le serveur en arrière-plan, <code>symfony server:stop</code> l'arrête, <code>symfony server:log</code> affiche ses journaux. Plus loin, le script Composer <code>composer start</code> le lancera sans limite de durée.</p>`)}
-` },
-      { id: "arbo", title: "Arborescence d'un projet Symfony", html: h`
-${table(["Dossier / fichier", "Contenu"], [
-  ["<code>bin/console</code>", "la console Symfony (<code>make:*</code>, <code>doctrine:*</code>, <code>debug:*</code>…)"],
-  ["<code>config/</code>", "configuration YAML des paquets, routes, services"],
-  ["<code>public/index.php</code>", "le contrôleur frontal : unique point d'entrée HTTP"],
-  ["<code>src/</code>", "ton code : <code>Controller/</code>, <code>Entity/</code>, <code>Repository/</code>, <code>Form/</code>…"],
-  ["<code>templates/</code>", "gabarits Twig"],
-  ["<code>migrations/</code>", "migrations Doctrine versionnées"],
-  ["<code>tests/</code>", "tests automatisés"],
-  ["<code>var/</code>", "cache et journaux (jamais versionné)"],
-  ["<code>vendor/</code>", "dépendances installées par Composer (jamais versionné)"],
-  ["<code>.env</code> / <code>.env.local</code>", "variables d'environnement ; <code>.env.local</code> n'est pas versionné"]
-])}
-<p>Essaie les commandes du chapitre dans ce terminal simulé : chaque mission réussie est cochée et mémorisée.</p>
+<p>Les variables sont lues dans cet ordre, la dernière gagne : <code>.env</code> → <code>.env.local</code> → <code>.env.$APP_ENV</code> → <code>.env.$APP_ENV.local</code>. Les vraies variables d'environnement du système passent avant tous les fichiers.</p>
+<p><strong>Pourquoi ce découpage ?</strong> <code>.env</code> est versionné : il contient des valeurs par défaut sans secret. <code>.env.local</code> n'est jamais versionné : chacun y met ses mots de passe et ses réglages personnels. Un secret poussé sur Git reste dans l'historique pour toujours.</p>
+<p>Essaie les commandes de base dans ce terminal simulé :</p>
 ${widget("terminal")}
+` },
+      { id: "iut", title: "Pourquoi /working et le dépôt distant", html: h`
+<p>À l'IUT, le répertoire personnel est sur un partage réseau (<strong>NFS</strong>). Chaque accès à un fichier fait un aller-retour réseau. Un projet Symfony contient des dizaines de milliers de petits fichiers (<code>vendor/</code>, <code>var/cache/</code>) : tout devient très lent.</p>
+<p>On travaille donc sur le disque local (<code>/working</code>), qui n'est pas sauvegardé et peut être vidé. Le dépôt Git distant devient la <strong>seule sauvegarde</strong> : c'est pour cela qu'il faut pousser à chaque fin de séance.</p>
 ` }
     ],
-    todo: ["Vérifier les prérequis avec <code>symfony check:requirements</code>", "Mettre Composer à jour", "Créer le projet <code>symfony-for-sale</code> en 7.4 avec <code>--webapp</code>", "Lancer <code>symfony serve</code> et ouvrir https://127.0.0.1:8000"],
     retenir: [
-      "On travaille dans <code>/working/login</code> (disque local) et on pousse sur le dépôt distant à chaque fin de séance.",
-      "<code>symfony</code> est un outil (création, serveur, vérifications) ; le framework, lui, est dans <code>vendor/</code>.",
-      "<code>composer.lock</code> est versionné, <code>vendor/</code> et <code>var/</code> ne le sont pas.",
-      "<code>--webapp</code> installe le pack complet ; Flex applique une recette par paquet.",
-      "<code>public/index.php</code> est l'unique point d'entrée : toutes les requêtes passent par lui."
+      "PHP oublie tout entre deux requêtes ; Symfony compile sa configuration dans <code>var/cache/</code> pour rester rapide.",
+      "<code>public/index.php</code> est l'unique point d'entrée : toutes les règles communes s'appliquent à toutes les pages.",
+      "Symfony transforme HTTP en objets <code>Request</code> / <code>Response</code>, ce qui rend le code testable.",
+      "<code>composer.json</code> = ce qu'on demande, <code>composer.lock</code> = ce qui est installé (versionné pour que tout le monde ait le même code).",
+      "Flex applique une recette par paquet : convention plutôt que configuration.",
+      "<code>.env</code> versionné sans secret, <code>.env.local</code> jamais versionné."
     ]
   });
 
   /* ------------------------------------------------------- 2 */
   CH.push({
-    id: "outils", icon: "git", title: "Git, GitLab, Copilot et PhpStorm", short: "dépôt distant, IDE, README",
-    lead: "Brancher le projet sur un dépôt distant, configurer l'IDE et poser les conventions d'équipe.",
+    id: "outils", icon: "git", title: "Git, GitLab et l'outillage d'équipe", short: "dépôt distant, ce qu'on versionne, conventions, IDE",
+    lead: "Comprendre ce que Git enregistre vraiment, pourquoi certains fichiers ne doivent jamais être versionnés, et à quoi servent les conventions d'équipe.",
+    question: "Pourquoi un dépôt distant et des règles de commit, alors qu'on pourrait travailler seul en local ?",
     sections: [
-      { id: "gitlab", title: "Relier le dépôt local à GitLab", html: h`
-<p><code>symfony new</code> a déjà fait <code>git init</code> et un premier commit. Il reste à créer un projet <strong>vide</strong> sur GitLab (sans README, sinon les historiques divergent) puis à le déclarer comme dépôt distant.</p>
-${C("bash")`
-git remote add origin git@<serveur-gitlab>:votre_login/symfony-for-sale.git
-git branch -M main
-git push -u origin main      # -u : main suit origin/main
-git remote -v                # vérifier
-`}
-${note("info", "Le .gitignore de Symfony", h`<p>Les recettes Flex alimentent <code>.gitignore</code> : <code>/vendor/</code>, <code>/var/</code>, <code>/.env.local</code>, <code>/public/assets/</code>, les caches des outils… Ajoute <code>/.idea/</code> pour ne pas pousser la configuration de PhpStorm.</p>`)}
+      { id: "modele", title: "Ce que Git enregistre", html: h`
+<p>Git ne stocke pas des « différences » mais des <strong>instantanés</strong> : chaque commit est une photo complète du projet, reliée au commit précédent. L'historique forme une chaîne. Une <strong>branche</strong> n'est qu'une étiquette qui pointe vers un commit.</p>
+<p>Un dépôt <strong>distant</strong> (GitLab) est une copie de cette chaîne sur un serveur. <code>push</code> envoie tes nouveaux commits, <code>pull</code> récupère ceux des autres. Le dépôt distant joue trois rôles dans le TP :</p>
+<ul>
+  <li><strong>Sauvegarde</strong> : le disque <code>/working</code> peut être effacé.</li>
+  <li><strong>Collaboration</strong> : c'est la référence commune de l'équipe.</li>
+  <li><strong>Déclencheur</strong> : chaque <code>push</code> lance l'intégration continue (chapitre 11).</li>
+</ul>
+${note("warn", "Pourquoi créer le projet GitLab vide", h`<p><code>symfony new</code> a déjà créé un historique local. Si GitLab crée aussi un README, le serveur a un premier commit que ton dépôt local ne connaît pas : les deux historiques n'ont aucun ancêtre commun et le <code>push</code> est refusé.</p>`)}
 ` },
-      { id: "copilot", title: "GitHub Copilot", html: h`
-<p>Le <strong>GitHub Student Developer Pack</strong> donne accès gratuitement à Copilot. Une fois le compte étudiant validé, on installe l'extension dans PhpStorm et on se connecte avec son compte GitHub.</p>
-${note("warn", null, h`<p>Copilot propose du code plausible, pas forcément correct ni à jour pour Symfony 7.4. Tu dois pouvoir expliquer chaque ligne que tu acceptes : c'est exactement ce qu'on te demandera à l'oral ou à l'examen.</p>`)}
-` },
-      { id: "phpstorm", title: "PhpStorm", html: h`
-${C("bash")`
-cd /working/votre_login/symfony-for-sale
-phpstorm . &     # ouvre le projet ; & rend la main au terminal
-`}
-<p>Le dossier <code>.idea/</code> contient la configuration locale de l'IDE : il est exclu du dépôt. Plugins utilisés dans le TP :</p>
-${table(["Plugin", "Apport"], [
-  ["Symfony Support", "autocomplétion des routes, services, gabarits Twig, navigation contrôleur ↔ template (à activer par projet)"],
-  ["GitHub Copilot", "suggestions de code"],
-  ["Conventional Commit", "aide à la rédaction des messages <code>type(scope): sujet</code>"]
+      { id: "ignore", title: "Ce qu'on versionne et ce qu'on ne versionne pas", html: h`
+<p>La règle : on versionne la <strong>source</strong>, c'est-à-dire ce qu'on ne peut pas recalculer. Tout ce qui se <strong>régénère</strong> reste hors du dépôt.</p>
+${table(["Exclu", "Pourquoi"], [
+  ["<code>vendor/</code>", "se reconstruit avec <code>composer install</code> à partir du <code>.lock</code> ; des dizaines de Mo inutiles"],
+  ["<code>var/</code>", "cache et journaux, propres à chaque machine"],
+  ["<code>.env.local</code>", "secrets et réglages personnels"],
+  ["<code>.idea/</code>", "configuration personnelle de l'IDE"],
+  ["<code>public/assets/</code>", "fichiers compilés, recalculés à chaque déploiement"]
 ])}
-<p>Raccourci à connaître : <kbd>Maj</kbd>+<kbd>F6</kbd> renomme un symbole partout (méthode, classe, variable) sans casser les appels.</p>
+<p>Versionner un fichier généré crée des conflits inutiles : deux personnes qui régénèrent le cache produisent deux versions différentes du même fichier.</p>
 ` },
-      { id: "readme", title: "README et nommage", html: h`
-<p>Le <code>README.md</code> est la page d'accueil du dépôt. Le TP impose sa structure minimale :</p>
-${C("md", "README.md")`
-# Symfony For Sale
-
-## Auteur(s)
-
-- Prénom Nom (votre_login)
-
-## Installation / Configuration
-
-1. ${BT}composer install${BT}
-2. ${BT}docker compose up -d${BT}
-3. ${BT}composer db${BT}
-4. ${BT}composer start${BT}
-`}
-<p>Le README évolue avec le projet : chaque nouveau script Composer, chaque service Docker y est documenté.</p>
+      { id: "conventional", title: "Conventional Commits : un historique lisible par une machine", html: h`
+<p>Le TP impose des messages de la forme <code>type(portée): sujet</code>, par exemple <code>feat(advertisement): add pagination</code> ou <code>fix(security): hide edit button</code>.</p>
+${table(["Type", "Sens"], [
+  ["<code>feat</code>", "nouvelle fonctionnalité"],
+  ["<code>fix</code>", "correction de bug"],
+  ["<code>refactor</code>", "réorganisation sans changement de comportement"],
+  ["<code>test</code>, <code>docs</code>, <code>chore</code>, <code>ci</code>", "tests, documentation, maintenance, intégration continue"]
+])}
+<p><strong>Pourquoi cette contrainte ?</strong> Un historique structuré peut être lu par des outils : générer automatiquement la liste des changements d'une version, ou décider du numéro de la prochaine version (<code>feat</code> → version mineure, <code>fix</code> → correctif). Pour un humain, cela permet de retrouver en quelques secondes quand une fonctionnalité est apparue.</p>
+<p>Au chapitre 3, GrumPHP <strong>refusera</strong> les commits qui ne respectent pas ce format : la règle n'est plus une recommandation, elle est vérifiée automatiquement.</p>
+` },
+      { id: "ide", title: "IDE et assistant de code", html: h`
+<p>PhpStorm avec le plugin <strong>Symfony Support</strong> ne lit pas seulement du texte : il comprend le projet (routes, services, gabarits). Il peut donc compléter un nom de route dans <code>path('…')</code> ou naviguer d'un contrôleur à son gabarit. Le renommage (<kbd>Maj</kbd>+<kbd>F6</kbd>) modifie tous les usages d'un symbole, là où un rechercher-remplacer casserait du code.</p>
+${note("warn", "Copilot propose, tu réponds", h`<p>Un assistant génère du code <strong>plausible</strong>, souvent écrit pour une ancienne version de Symfony (annotations au lieu d'attributs, <code>ParamConverter</code>…). Le code accepté est sous ta responsabilité : à l'oral, « c'est Copilot qui l'a écrit » n'explique rien.</p>`)}
+` },
+      { id: "readme", title: "Pourquoi un README précis", html: h`
+<p>Le README est la première chose qu'on lit sur le dépôt. Sa section « Installation / Configuration » doit permettre à quelqu'un qui ne connaît pas le projet de le lancer en quelques commandes : <code>composer install</code>, <code>docker compose up -d</code>, <code>composer db</code>, <code>composer start</code>.</p>
+<p>Cette liste de commandes est aussi la meilleure preuve que le projet est <strong>reproductible</strong>. Si elle ne fonctionne pas sur une machine neuve, il manque quelque chose dans le dépôt.</p>
 ` }
     ],
-    todo: ["Créer le projet vide sur GitLab et pousser <code>main</code>", "Activer Copilot via le Student Pack", "Ouvrir le projet avec <code>phpstorm . &</code> et exclure <code>.idea/</code>", "Installer Symfony Support et Conventional Commit", "Rédiger le README (titre, Auteur(s), Installation / Configuration)"],
     retenir: [
-      "Projet GitLab créé vide, puis <code>git remote add origin …</code> et <code>git push -u origin main</code>.",
-      "<code>.idea/</code>, <code>vendor/</code>, <code>var/</code>, <code>.env.local</code> ne sont jamais poussés.",
-      "Code en anglais, interface en français.",
-      "README : un titre de niveau 1, une section « Auteur(s) », une section « Installation / Configuration »."
+      "Un commit est un instantané complet ; une branche est une étiquette qui pointe vers un commit.",
+      "Le dépôt distant sert de sauvegarde, de référence commune et de déclencheur de CI.",
+      "On versionne la source, jamais ce qui se régénère (<code>vendor/</code>, <code>var/</code>) ni les secrets (<code>.env.local</code>).",
+      "Conventional Commits rend l'historique exploitable par des outils (changelog, numéro de version).",
+      "Le README doit suffire à installer le projet sur une machine neuve."
     ]
   });
 
   /* ------------------------------------------------------- 3 */
   CH.push({
-    id: "qualite", icon: "shieldok", title: "Qualité de code automatisée", short: "PHP CS Fixer, PHPStan, scripts, GrumPHP",
-    lead: "Des outils qui formatent, analysent et bloquent un commit fautif avant même qu'il n'existe.",
+    id: "qualite", icon: "shieldok", title: "Qualité de code automatisée", short: "style, analyse statique, scripts Composer, hooks Git",
+    lead: "Pourquoi confier à des outils ce qu'un humain fait mal : vérifier le style, détecter les erreurs de types et bloquer un commit fautif.",
+    question: "Pourquoi trois outils différents (CS Fixer, PHPStan, GrumPHP) et pas un seul ?",
     sections: [
-      { id: "csfixer", title: "PHP CS Fixer : le style", html: h`
-<p>PHP CS Fixer vérifie et corrige la <strong>mise en forme</strong> du code PHP selon un jeu de règles (ici <code>@Symfony</code>).</p>
-${C("bash")`
-composer require --dev friendsofphp/php-cs-fixer
-vendor/bin/php-cs-fixer check --diff     # signale sans modifier
-vendor/bin/php-cs-fixer fix              # corrige
-`}
-${C("php", ".php-cs-fixer.dist.php")`
-<?php
-
-$finder = new PhpCsFixer\Finder()
-    ->in(__DIR__)
-    ->exclude(['var', 'tests/Support/_generated'])
-;
-
-return new PhpCsFixer\Config()
-    ->setRules([
-        '@Symfony' => true,
-        'new_expression_parentheses' => ['use_parentheses' => false],
-    ])
-    ->setParallelConfig(new PhpCsFixer\Runner\Parallel\ParallelConfig(4))
-    ->setCacheFile(__DIR__.'/var/.php-cs-fixer.cache')
-    ->setFinder($finder)
-;
-`}
-<p>Trois réglages du TP à savoir expliquer :</p>
+      { id: "cout", title: "Plus un bug est détecté tôt, moins il coûte", html: h`
+<p>Une erreur repérée par l'IDE pendant la frappe se corrige en une seconde. La même erreur découverte en production coûte une panne, une enquête et un correctif d'urgence. Toute la chaîne d'outils du TP applique la même idée : <strong>déplacer la détection le plus tôt possible</strong>.</p>
+${table(["Moment", "Outil du TP", "Ce qu'il attrape"], [
+  ["à l'écriture", "PhpStorm", "fautes de frappe, méthodes inexistantes"],
+  ["avant le commit", "GrumPHP + CS Fixer + PHPStan", "style, erreurs de types, <code>dump()</code> oubliés"],
+  ["après le push", "GitLab CI + Codeception", "régressions fonctionnelles"],
+  ["en production", "(trop tard)", "ce qui a échappé à tout le reste"]
+])}
+` },
+      { id: "style", title: "PHP CS Fixer et Twig CS Fixer : le style", html: h`
+<p>Le style (indentation, espaces, ordre des <code>use</code>…) n'a <strong>aucun effet</strong> sur l'exécution. Pourquoi alors l'imposer ?</p>
 <ul>
-<li><code>setParallelConfig(new ParallelConfig(4))</code> : l'analyse est répartie sur 4 cœurs.</li>
-<li><code>new_expression_parentheses</code> sans parenthèses : depuis PHP 8.4 on écrit <code>new Foo()->bar()</code> au lieu de <code>(new Foo())->bar()</code>. La règle impose la forme courte.</li>
-<li>Le cache dans <code>var/</code>, déjà ignoré par Git.</li>
+  <li><strong>Lecture</strong> : un code uniforme se lit plus vite, on reconnaît les structures d'un coup d'œil.</li>
+  <li><strong>Revue de code</strong> : sans règle commune, chaque modification mélange vrais changements et réindentation. Le « diff » devient illisible.</li>
+  <li><strong>Pas de débat</strong> : la règle <code>@Symfony</code> tranche à la place de l'équipe.</li>
 </ul>
-${note("warn", "Déclarer PHP 8.4", h`<p>La syntaxe <code>new Foo()->bar()</code> n'existe qu'en PHP 8.4. Le projet doit donc l'exiger dans <code>composer.json</code> : <code>"php": "&gt;=8.4"</code> dans <code>require</code> (et, si besoin, <code>config.platform.php</code> à <code>8.4</code> pour que Composer résolve les dépendances pour cette version).</p>`)}
+<p>Ces outils ne se contentent pas de signaler : ils <strong>corrigent</strong> (mode <code>fix</code>). Le mode <code>check</code> (ou <code>--dry-run</code>) ne modifie rien et échoue s'il y a quelque chose à corriger : c'est ce mode que la CI utilise.</p>
 ` },
-      { id: "phpstan", title: "PHPStan : l'analyse statique", html: h`
-<p>PHPStan lit le code <strong>sans l'exécuter</strong> et détecte les erreurs de types, les méthodes inexistantes, les <code>null</code> non gérés… Les extensions Symfony et Doctrine lui apprennent le conteneur de services et les entités.</p>
-${C("bash")`
-composer require --dev phpstan/phpstan phpstan/extension-installer \
-    phpstan/phpstan-symfony phpstan/phpstan-doctrine
-vendor/bin/phpstan analyse
+      { id: "phpstan", title: "PHPStan : trouver les bugs sans exécuter le code", html: h`
+<p>PHP est typé dynamiquement : une erreur de type n'apparaît qu'au moment où la ligne s'exécute, peut-être jamais pendant les tests. <strong>PHPStan</strong> fait de l'<strong>analyse statique</strong> : il lit le code, déduit le type de chaque expression et vérifie la cohérence de tous les chemins, y compris ceux qu'aucun test ne parcourt.</p>
+${C("php", "ce que PHPStan détecte")`
+$ad = $repository->find($id);   // type déduit : Advertisement|null
+echo $ad->getTitle();           // ERREUR : $ad peut être null
+
+/** @return Advertisement[] */  // le commentaire précise un tableau d'annonces
+public function findAllOrderedByDate(): array
 `}
-${C("neon", "phpstan.dist.neon")`
-parameters:
-    level: 6
-    paths:
-        - bin/
-        - config/
-        - public/
-        - src/
-        - tests/
-    excludePaths:
-        - tests/Support/_generated
-    tmpDir: var/cache/phpstan
-    ignoreErrors:
-        -
-            message: '#Call to function method_exists\(\) with .Symfony\\Component\\Dotenv\\Dotenv. and .bootEnv. will always evaluate to true#'
-            path: tests/bootstrap.php
-`}
-<p><code>phpstan/extension-installer</code> active automatiquement les extensions installées : plus besoin de les lister dans <code>includes:</code>. L'erreur ignorée vient du <code>tests/bootstrap.php</code> généré par Symfony, que l'on ne modifie pas.</p>
-${note("info", "Niveaux", h`<p>De 0 (vérifications de base) à 10 (le plus strict). Le niveau 6 impose notamment de typer les paramètres et retours, et de documenter le contenu des tableaux (<code>@return Advertisement[]</code>).</p>`)}
+<p>Les <strong>niveaux</strong> (0 à 10) règlent la sévérité. Les extensions <code>phpstan-symfony</code> et <code>phpstan-doctrine</code> lui apprennent la « magie » du framework : type des services du conteneur, type des résultats de requêtes Doctrine.</p>
+${note("info", "Style ≠ analyse ≠ tests", h`<p>CS Fixer vérifie la <strong>forme</strong>, PHPStan la <strong>cohérence des types</strong>, les tests le <strong>comportement</strong>. Un code peut être parfaitement formaté, bien typé, et pourtant calculer un mauvais prix : aucun outil ne remplace les autres.</p>`)}
 ` },
-      { id: "twigcs", title: "Twig CS Fixer", html: h`
-${C("bash")`
-composer require --dev vincentlanglet/twig-cs-fixer
-vendor/bin/twig-cs-fixer lint templates   # vérifier
-vendor/bin/twig-cs-fixer fix templates    # corriger
-`}
-<p>Même principe que PHP CS Fixer, appliqué aux gabarits : espaces dans <code>{{ variable }}</code>, indentation, guillemets…</p>
-` },
-      { id: "scripts", title: "Les scripts Composer", html: h`
-<p>Plutôt que de retenir chaque commande, on les déclare dans <code>composer.json</code>. Dans un script, <code>vendor/bin</code> est automatiquement dans le <code>PATH</code> et <code>@nom</code> appelle un autre script.</p>
+      { id: "scripts", title: "Scripts Composer : une interface unique", html: h`
+<p>Chaque outil a ses options. Plutôt que de demander à chacun de les retenir, on les range dans la section <code>scripts</code> de <code>composer.json</code> : <code>composer test</code>, <code>composer fix</code>, <code>composer start</code>, <code>composer db</code>.</p>
+<p><strong>Pourquoi c'est important :</strong> la CI exécutera <strong>exactement les mêmes commandes</strong> que toi en local. Si les tests passent chez toi avec <code>composer test</code>, la CI lance la même chose. Il n'y a qu'une définition de « les tests passent ».</p>
 ${C("json", "composer.json (extrait)")`
 "scripts": {
-    "start": [
-        "Composer\\Config::disableProcessTimeout",
-        "symfony serve"
-    ],
-    "test:phpcs": "php-cs-fixer check --diff --show-progress=none",
-    "fix:phpcs": "php-cs-fixer fix",
-    "test:phpstan": [
-        "codecept build",
-        "phpstan analyse"
-    ],
-    "test:twigcs": "twig-cs-fixer lint templates",
-    "fix:twigcs": "twig-cs-fixer fix templates",
-    "test:yaml": "@php bin/console lint:yaml config",
-    "test": [
-        "@test:phpcs",
-        "@test:phpstan",
-        "@test:twigcs",
-        "@test:yaml",
-        "@test:codeception"
-    ],
-    "fix": [
-        "@fix:phpcs",
-        "@fix:twigcs"
-    ]
-},
-"scripts-descriptions": {
-    "start": "Lance le serveur web de développement sans limite de durée",
-    "test": "Lance toutes les vérifications de qualité et les tests",
-    "fix": "Corrige automatiquement le style du PHP et du Twig"
+    "test:phpcs": "php-cs-fixer check",
+    "test:phpstan": "phpstan analyse",
+    "test": ["@test:phpcs", "@test:phpstan", "@test:codeception"]
 }
 `}
-${note("exam", null, h`<p>Pourquoi <code>Composer\Config::disableProcessTimeout</code> ? Composer coupe un script au bout de 300 secondes ; un serveur web doit tourner indéfiniment. Et <code>composer test:co</code> fonctionne pour <code>test:codeception</code> car Composer accepte toute abréviation non ambiguë.</p>`)}
+<p>Le <code>@</code> appelle un autre script : on compose de grosses tâches à partir de petites. Composer ajoute aussi <code>vendor/bin</code> au <code>PATH</code> pendant l'exécution, d'où l'absence de chemin devant les commandes.</p>
 ` },
-      { id: "grumphp", title: "GrumPHP : le gardien des commits", html: h`
-<p>GrumPHP installe des <strong>hooks Git</strong> (<code>pre-commit</code>, <code>commit-msg</code>) : à chaque <code>git commit</code>, il lance ses tâches sur les fichiers modifiés et <strong>refuse le commit</strong> si l'une échoue.</p>
-${C("bash")`
-composer require --dev phpro/grumphp
-composer update --lock    # après avoir complété composer.json (authors…)
-`}
-${C("yaml", "grumphp.yml")`
-grumphp:
-    fixer:
-        enabled: false            # GrumPHP signale, il ne corrige pas
-    tasks:
-        composer: ~               # composer.json valide et .lock à jour
-        git_blacklist:
-            keywords:
-                - 'dump('
-                - 'var_dump('
-                - 'print_r('
-                - 'die('
-                - 'exit('
-                - 'exit;'
-            triggered_by: [php, twig]
-        git_commit_message:
-            enforce_capitalized_subject: false
-            type_scope_conventions:
-                types: [build, ci, chore, docs, feat, fix, perf, refactor, revert, style, test]
-                scopes: []        # portée libre
-        composer_script:
-            script: test:yaml
-            triggered_by: [yaml, yml]
-        twigcsfixer:
-            paths: [templates]
-        phpcsfixer:
-            config: .php-cs-fixer.dist.php
-        phpstan: ~
-`}
-<p>Les messages suivent les <strong>Conventional Commits</strong> : <code>type(portée): sujet</code>. Teste tes messages et les tâches dans le simulateur :</p>
+      { id: "grumphp", title: "GrumPHP : un gardien branché sur Git", html: h`
+<p>Git sait exécuter des scripts à certains moments : ce sont les <strong>hooks</strong> (crochets), rangés dans <code>.git/hooks/</code>. Le hook <code>pre-commit</code> tourne avant chaque commit ; s'il échoue, le commit est annulé.</p>
+<p>Le problème : <code>.git/hooks/</code> n'est <strong>pas versionné</strong>, donc on ne peut pas partager ses hooks avec l'équipe. GrumPHP résout cela : installé via Composer, il installe lui-même ses hooks, et sa configuration (<code>grumphp.yml</code>) est versionnée. Tout le monde a les mêmes contrôles.</p>
+<ul>
+  <li><strong>Liste noire</strong> de mots (<code>dump(</code>, <code>die(</code>, <code>var_dump(</code>) : du code de débogage oublié n'atteint jamais le dépôt.</li>
+  <li><strong>Format du message</strong> : Conventional Commits vérifié.</li>
+  <li><strong>Outils de qualité</strong> lancés sur les fichiers modifiés.</li>
+</ul>
+${note("warn", "Un hook se contourne", h`<p><code>git commit --no-verify</code> saute les hooks. GrumPHP est un <strong>confort</strong> qui évite les erreurs bêtes, pas une garantie. La garantie, c'est la CI qui tourne côté serveur et que personne ne peut sauter.</p>`)}
+<p>Simule un commit et regarde ce que GrumPHP bloque :</p>
 ${widget("commit")}
-${table(["Type", "Quand l'utiliser"], [
-  ["<code>feat</code>", "nouvelle fonctionnalité"], ["<code>fix</code>", "correction de bogue"], ["<code>refactor</code>", "restructuration sans changement de comportement"],
-  ["<code>test</code>", "ajout ou modification de tests"], ["<code>docs</code>", "documentation (README…)"], ["<code>style</code>", "mise en forme sans effet sur le code"],
-  ["<code>build</code>", "dépendances, Composer"], ["<code>ci</code>", "intégration continue"], ["<code>chore</code>", "maintenance diverse"], ["<code>perf</code>", "performance"], ["<code>revert</code>", "annulation d'un commit"]
-])}
 ` }
     ],
-    todo: ["Installer et configurer PHP CS Fixer (parallèle 4 cœurs, <code>new_expression_parentheses</code>)", "Déclarer PHP 8.4 dans <code>composer.json</code>", "Installer PHPStan + extensions, ignorer l'erreur de <code>tests/bootstrap.php</code>", "Installer Twig CS Fixer", "Écrire les scripts <code>start</code>, <code>test:*</code>, <code>fix:*</code>, <code>test</code>, <code>fix</code> avec descriptions", "Configurer GrumPHP (blacklist, message, YAML, outils, fixer désactivé)"],
     retenir: [
-      "PHP CS Fixer = style ; PHPStan = erreurs de types sans exécuter ; Twig CS Fixer = style des gabarits.",
-      "<code>check</code> signale, <code>fix</code> corrige. Les caches vont dans <code>var/</code>.",
-      "Scripts Composer : <code>vendor/bin</code> dans le PATH, <code>@script</code> pour enchaîner, <code>disableProcessTimeout</code> pour le serveur.",
-      "GrumPHP s'accroche aux hooks Git et bloque le commit : blacklist de <code>dump(</code>, <code>die(</code>…, Conventional Commits, outils de qualité.",
-      "Conventional Commits : <code>type(portée): sujet</code> ; ici la majuscule au sujet n'est pas imposée et la portée est libre."
+      "Plus un défaut est détecté tôt, moins il coûte : tous ces outils avancent la détection.",
+      "CS Fixer = la forme ; PHPStan = les types, sans exécuter ; les tests = le comportement.",
+      "<code>check</code> signale (pour la CI), <code>fix</code> corrige (pour toi).",
+      "Les scripts Composer donnent une seule définition des tâches, partagée par l'équipe et la CI.",
+      "GrumPHP versionne les hooks Git ; il se contourne, d'où la CI côté serveur."
     ]
   });
 
   /* ------------------------------------------------------- 4 */
   CH.push({
-    id: "docker", icon: "container", title: "Base de données avec Docker", short: "compose.yaml, PostgreSQL, Adminer",
-    lead: "Un PostgreSQL jetable et identique pour tous, décrit dans deux fichiers Compose.",
+    id: "docker", icon: "container", title: "Docker : un environnement identique partout", short: "image, conteneur, volume, compose, override",
+    lead: "Pourquoi faire tourner la base de données dans un conteneur, et ce que signifient vraiment image, conteneur, volume et port.",
+    question: "Pourquoi ne pas simplement installer PostgreSQL sur sa machine ?",
     sections: [
-      { id: "compose", title: "compose.yaml : le service de base", html: h`
-<p>La recette de DoctrineBundle a ajouté un service <code>database</code>. Le TP demande deux modifications : une image <strong>non alpine</strong> et un nom de volume préfixé par ton login, pour ne pas entrer en collision avec d'autres projets sur la machine.</p>
-${C("yaml", "compose.yaml")`
-services:
-  database:
-    image: postgres:${DL}POSTGRES_VERSION:-16}     # et non 16-alpine
-    environment:
-      POSTGRES_DB: ${DL}POSTGRES_DB:-app}
-      POSTGRES_PASSWORD: ${DL}POSTGRES_PASSWORD:-!ChangeMe!}
-      POSTGRES_USER: ${DL}POSTGRES_USER:-app}
-    healthcheck:
-      test: ["CMD", "pg_isready", "-d", "${DL}POSTGRES_DB:-app}", "-U", "${DL}POSTGRES_USER:-app}"]
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    volumes:
-      - votre_login_database_data:/var/lib/postgresql/data:rw
-
-volumes:
-  votre_login_database_data:
-`}
-${note("info", "Pourquoi un volume ?", h`<p>Un conteneur est jetable : sans volume, les données disparaissent à chaque <code>docker compose down</code>. Le volume nommé conserve le dossier de données de PostgreSQL ; <code>docker compose down -v</code> le supprime aussi.</p>`)}
+      { id: "probleme", title: "Le problème : « ça marche chez moi »", html: h`
+<p>Installer PostgreSQL à la main sur chaque machine donne des versions différentes et des configurations différentes. Il faut aussi des droits administrateur, absents à l'IUT. Un bug qui n'apparaît que sur une version précise devient impossible à reproduire.</p>
+<p>Docker <strong>décrit l'environnement dans un fichier versionné</strong>. Tout le monde, la CI comprise, lance exactement le même PostgreSQL, dans la même version, avec la même configuration, en une commande.</p>
 ` },
-      { id: "override", title: "compose.override.yaml : le confort du développeur", html: h`
-<p>Docker Compose fusionne automatiquement <code>compose.override.yaml</code> avec <code>compose.yaml</code>. On y met ce qui ne sert qu'en développement : ports exposés, outils d'administration.</p>
-${C("yaml", "compose.override.yaml")`
-services:
-  database:
-    ports:
-      - "5432:5432"          # port de l'hôte : port du conteneur
-
-  adminer:
-    image: butopea/adminer
-    ports:
-      - "7080:8080"          # interface web sur http://127.0.0.1:7080
-    depends_on:
-      - database
-    # + variables d'environnement d'auto-connexion vers « database »
-`}
-<p>Adminer est un client web pour la base. L'image utilisée dans le TP accepte des variables d'environnement pour se connecter automatiquement au service <code>database</code> : on arrive directement sur les tables.</p>
+      { id: "vocabulaire", title: "Image, conteneur, volume", html: h`
+${table(["Notion", "Analogie", "Définition"], [
+  ["Image", "une classe", "un modèle figé en lecture seule : système minimal + PostgreSQL installé"],
+  ["Conteneur", "un objet", "une instance de l'image qui tourne, isolée du reste de la machine"],
+  ["Volume", "un disque externe", "un espace de stockage qui survit à la suppression du conteneur"],
+  ["Port publié", "une porte", "relie un port de ta machine à un port du conteneur"]
+])}
+<p>Un conteneur est <strong>jetable</strong> : on le détruit et on le recrée sans regret. C'est pour ça que les données de la base vont dans un <strong>volume nommé</strong>. Sans volume, chaque recréation du conteneur effacerait toutes les annonces.</p>
+${note("warn", null, h`<p><code>docker compose down</code> arrête et supprime les conteneurs mais garde les volumes. <code>docker compose down -v</code> supprime aussi les volumes : la base est perdue.</p>`)}
+<p><strong>Conteneur ou machine virtuelle ?</strong> Une VM simule une machine entière avec son propre noyau : elle est lourde et lente à démarrer. Un conteneur partage le noyau de la machine hôte et n'isole que les processus et les fichiers : il démarre en une seconde.</p>
 ` },
-      { id: "connect", title: "Brancher Symfony sur la base", html: h`
-${C("env", ".env.local")`
-DATABASE_URL="postgresql://app:!ChangeMe!@127.0.0.1:5432/app?serverVersion=16&charset=utf8"
+      { id: "compose", title: "compose.yaml et compose.override.yaml", html: h`
+<p><strong>Docker Compose</strong> décrit plusieurs services dans un fichier YAML <strong>déclaratif</strong> : on écrit l'état voulu, Compose fait ce qu'il faut pour l'atteindre.</p>
+<p>Compose fusionne automatiquement <code>compose.yaml</code> et <code>compose.override.yaml</code>. Le TP utilise ce découpage pour séparer :</p>
+${table(["Fichier", "Contenu", "Pourquoi séparé"], [
+  ["<code>compose.yaml</code>", "le service <code>database</code>", "ce qui est nécessaire partout"],
+  ["<code>compose.override.yaml</code>", "port publié, Adminer, Mailpit", "confort du développeur uniquement, inutile ailleurs"]
+])}
+<p><strong>Adminer</strong> est une interface web pour inspecter la base : voir les tables créées par les migrations, vérifier ce que les fixtures ont inséré. Comprendre ce que Doctrine écrit réellement en SQL est indispensable pour déboguer.</p>
+<p>Le TP fait aussi passer l'image de la variante <code>alpine</code> à la variante standard. Alpine est plus légère mais utilise une autre bibliothèque C, ce qui change certains comportements (tri des chaînes accentuées, par exemple).</p>
+` },
+      { id: "connexion", title: "Comment Symfony trouve la base", html: h`
+<p>Doctrine lit une seule variable : <code>DATABASE_URL</code>, sous forme d'URL qui regroupe toute la connexion.</p>
+${C("text")`
+postgresql://app:motdepasse@127.0.0.1:5432/app?serverVersion=16&charset=utf8
+└─ pilote ─┘ └─ utilisateur ┘ └ hôte ┘ └port┘└base┘└────── options ──────┘
 `}
-${C("bash")`
-docker compose up -d                        # démarrer en arrière-plan
-docker compose ps                           # état des services
-bin/console dbal:run-sql "SELECT 1"         # Symfony atteint-il la base ?
-docker compose down                         # arrêter (les données restent)
-`}
-${note("tip", "Symfony CLI et Docker", h`<p><code>symfony serve</code> et <code>symfony console</code> détectent les conteneurs Compose et injectent eux-mêmes <code>DATABASE_URL</code> avec le bon port. <code>bin/console</code> appelé directement lit seulement <code>.env</code> / <code>.env.local</code> : d'où l'intérêt d'un port fixe.</p>`)}
+<p>Le serveur <code>symfony serve</code> détecte les conteneurs Compose et <strong>injecte lui-même</strong> la bonne <code>DATABASE_URL</code>, port compris. C'est pourquoi il faut lancer les commandes avec <code>symfony console</code> plutôt que <code>bin/console</code> si on ne publie pas de port fixe. Le port publié dans l'override permet aussi d'utiliser <code>bin/console</code> directement.</p>
+<p><code>bin/console dbal:run-sql "SELECT 1"</code> est le test le plus simple possible : si la requête répond, la connexion fonctionne.</p>
+${note("exam", null, h`<p>« Pourquoi PostgreSQL et pas SQLite ? » → SQLite est un simple fichier, parfait pour des tests rapides (le TP l'utilise en <code>test</code>), mais il ignore certains types et contraintes. On développe sur le même moteur que la production pour ne pas découvrir des différences au dernier moment.</p>`)}
 ` }
     ],
-    todo: ["Passer l'image PostgreSQL en version non alpine", "Renommer le volume en <code>votre_login_database_data</code>", "Exposer le port de la base dans <code>compose.override.yaml</code>", "Ajouter le service Adminer sur le port 7080 avec auto-connexion", "Vérifier la connexion avec <code>bin/console dbal:run-sql \"SELECT 1\"</code>"],
     retenir: [
-      "<code>compose.yaml</code> décrit les services ; <code>compose.override.yaml</code> est fusionné automatiquement et sert au développement.",
-      "Un volume nommé conserve les données ; <code>down -v</code> le détruit.",
-      "Adminer sur 7080 pour inspecter la base.",
-      "<code>DATABASE_URL</code> se surcharge dans <code>.env.local</code>, non versionné.",
-      "<code>dbal:run-sql \"SELECT 1\"</code> valide la connexion."
+      "Docker rend l'environnement reproductible : décrit dans un fichier versionné, identique pour tous.",
+      "Image = modèle, conteneur = instance jetable, volume = données persistantes.",
+      "<code>down -v</code> détruit les volumes, donc la base.",
+      "<code>compose.override.yaml</code> est fusionné automatiquement : réglages de développement (ports, Adminer).",
+      "Doctrine se connecte via <code>DATABASE_URL</code> ; la surcharge locale va dans <code>.env.local</code>."
     ]
   });
 
   /* ------------------------------------------------------- 5 */
   CH.push({
-    id: "entites", icon: "db", title: "Entités, migrations et fixtures", short: "make:entity, migrations, Foundry",
-    lead: "Décrire une annonce en PHP, laisser Doctrine créer la table, puis remplir la base de 500 annonces crédibles.",
+    id: "entites", icon: "db", title: "Doctrine : objets, tables et migrations", short: "ORM, Data Mapper, Unit of Work, migrations, fixtures",
+    lead: "Comprendre comment Doctrine fait le lien entre des objets PHP et des tables SQL, et pourquoi le schéma évolue par migrations.",
+    question: "Pourquoi manipuler des objets Advertisement plutôt qu'écrire du SQL directement ?",
     sections: [
-      { id: "entity", title: "L'entité Advertisement", html: h`
-${C("bash")`
-bin/console make:entity Advertisement
-`}
-<p>Le Maker pose les questions champ par champ. Réponses du TP :</p>
-${table(["Champ", "Type Doctrine", "Particularité"], [
-  ["<code>title</code>", "string, longueur 100", ""], ["<code>description</code>", "text", "texte long"], ["<code>price</code>", "integer", "prix en euros"],
-  ["<code>createdAt</code>", "datetime_immutable", "date de création"], ["<code>updatedAt</code>", "datetime_immutable", "<strong>nullable</strong>"], ["<code>location</code>", "string, longueur 100", "ville"]
-])}
-${C("php", "src/Entity/Advertisement.php")`
+      { id: "orm", title: "Le décalage objet / relationnel", html: h`
+<p>En PHP on pense en <strong>objets</strong> : une annonce a une catégorie (un autre objet), une liste de likes. En SQL on pense en <strong>tables</strong> et en <strong>clés étrangères</strong>. Passer de l'un à l'autre à la main demande d'écrire les requêtes et de recopier chaque colonne dans chaque propriété, pour chaque classe, à chaque fois.</p>
+<p>Un <strong>ORM</strong> (<em>Object-Relational Mapper</em>) fait cette traduction automatiquement. On décrit une fois la correspondance (le <em>mapping</em>), puis on manipule des objets.</p>
+${C("php", "src/Entity/Advertisement.php (extrait)")`
 #[ORM\Entity(repositoryClass: AdvertisementRepository::class)]
 class Advertisement
 {
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column]
+    #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     private ?int $id = null;
 
     #[ORM\Column(length: 100)]
     private ?string $title = null;
 
-    #[ORM\Column(type: Types::TEXT)]
-    private ?string $description = null;
-
     #[ORM\Column]
-    private ?int $price = null;
-
-    #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $updatedAt = null;
-
-    #[ORM\Column(length: 100)]
-    private ?string $location = null;
-
-    // getters et setters générés…
+    private ?int $price = null;   // en euros entiers
 }
 `}
-${note("info", "Pourquoi immutable ?", h`<p>Un <code>DateTimeImmutable</code> n'est jamais modifié sur place : <code>modify()</code> renvoie un nouvel objet. Doctrine compare les références pour détecter un changement ; avec un <code>DateTime</code> mutable modifié sur place, la mise à jour pourrait passer inaperçue.</p>`)}
+${note("info", "Pourquoi un prix entier et jamais un float", h`<p>Un <code>float</code> ne représente pas exactement 0,1 ou 19,99 (le calcul se fait en binaire) : des centimes finissent par se perdre dans les additions. Le TP stocke des euros entiers dans un <code>int</code>, exact. Pour gérer les centimes, on stockerait un nombre entier de <strong>centimes</strong>, ou un type <code>DECIMAL</code>, jamais un flottant.</p>`)}
 ` },
-      { id: "migrations", title: "Les migrations", html: h`
-<p>Une migration est une classe PHP versionnée qui fait passer le schéma SQL d'un état au suivant (<code>up()</code>) et sait revenir en arrière (<code>down()</code>).</p>
-${C("bash")`
-bin/console make:migration                 # compare entités et base, écrit migrations/VersionXXXX.php
-bin/console doctrine:migrations:migrate     # exécute les migrations non jouées
-bin/console doctrine:migrations:status      # où en est-on ?
-bin/console doctrine:schema:validate        # mapping et base cohérents ?
-`}
-${note("warn", null, h`<p>Ne modifie jamais une migration déjà jouée et poussée : crée-en une nouvelle. Relis toujours le SQL généré avant de l'exécuter.</p>`)}
+      { id: "datamapper", title: "Data Mapper : l'entité ne sait pas qu'elle est en base", html: h`
+<p>Il existe deux grandes familles d'ORM :</p>
+${table(["Motif", "Exemple", "Principe"], [
+  ["Active Record", "Eloquent (Laravel)", "l'objet sait se sauvegarder : <code>$ad-&gt;save()</code>"],
+  ["Data Mapper", "<strong>Doctrine</strong>", "l'objet est un simple objet PHP ; un service séparé (l'<code>EntityManager</code>) le sauvegarde"]
+])}
+<p><strong>Pourquoi Doctrine fait ce choix :</strong> une entité ne dépend pas de la base. On peut la créer et la tester sans base de données, et elle ne contient que des règles métier. Le rôle de chacun est net :</p>
+${table(["Objet", "Rôle"], [
+  ["Entité", "les données et les règles métier"],
+  ["Repository", "<strong>lire</strong> : toutes les requêtes de recherche"],
+  ["EntityManager", "<strong>écrire</strong> : enregistrer, modifier, supprimer"]
+])}
 ` },
-      { id: "foundry", title: "Fixtures avec Foundry", html: h`
-<p>DoctrineFixturesBundle fournit la commande <code>doctrine:fixtures:load</code> ; <strong>Foundry</strong> ajoute des fabriques (<em>factories</em>) qui produisent des entités réalistes grâce à Faker.</p>
-${C("bash")`
-composer require --dev orm-fixtures zenstruck/foundry
-bin/console make:factory Advertisement
-`}
-${C("php", "src/Factory/AdvertisementFactory.php")`
-final class AdvertisementFactory extends PersistentProxyObjectFactory
-{
-    public static function class(): string
-    {
-        return Advertisement::class;
-    }
+      { id: "uow", title: "persist() et flush() : l'Unit of Work", html: h`
+<p>Doctrine n'écrit pas en base à chaque modification. Il tient une liste des objets qu'il surveille : c'est l'<strong>Unit of Work</strong> (unité de travail).</p>
+${C("php")`
+$ad = new Advertisement();
+$ad->setTitle('Vélo');
+$em->persist($ad);   // « surveille cet objet » : aucune requête SQL
 
-    protected function defaults(): array|callable
-    {
-        return [
-            'title' => self::faker()->text(100),
-            'description' => self::faker()->text(500),
-            'price' => self::faker()->numberBetween(0, 1500),
-            'location' => self::faker()->city(),
-            'createdAt' => \DateTimeImmutable::createFromMutable(
-                self::faker()->dateTimeBetween('-2 months'),
-            ),
-            // pas d'updatedAt : l'annonce n'a jamais été modifiée
-        ];
-    }
-}
-`}
-${C("yaml", "config/packages/zenstruck_foundry.yaml")`
-when@dev: &dev
-    zenstruck_foundry:
-        faker:
-            locale: fr_FR      # villes et textes français
+$other->setPrice(50);       // objet déjà chargé depuis la base : déjà surveillé
 
-when@test: *dev
+$em->flush();        // calcule tous les changements et envoie INSERT + UPDATE
+                     // dans une seule transaction
 `}
-${C("php", "src/DataFixtures/AdvertisementFixtures.php")`
-class AdvertisementFixtures extends Fixture
-{
-    public function load(ObjectManager $manager): void
-    {
-        AdvertisementFactory::createMany(500);
-    }
-}
-`}
-${note("info", "Proxy Foundry", h`<p>Une fabrique « proxy » renvoie un objet qui enveloppe l'entité. <code>$advertisement->_real()</code> donne l'entité Doctrine elle-même, utile dans les tests pour comparer avec ce que renvoie le dépôt.</p>`)}
+<ul>
+  <li><code>persist()</code> n'est utile que pour un <strong>nouvel</strong> objet. Un objet chargé depuis la base est déjà surveillé : <code>flush()</code> suffit.</li>
+  <li><code>flush()</code> regroupe tout dans une <strong>transaction</strong> : soit tout est écrit, soit rien.</li>
+  <li>L'<strong>identity map</strong> garantit qu'une même ligne donne toujours le même objet en mémoire : deux <code>find(3)</code> renvoient le même objet, et la base n'est interrogée qu'une fois.</li>
+</ul>
 ` },
-      { id: "db", title: "Le script composer db", html: h`
-${C("json", "composer.json")`
-"db": [
-    "@php bin/console doctrine:database:drop --force --if-exists",
-    "@php bin/console doctrine:database:create",
-    "@php bin/console doctrine:migrations:migrate --no-interaction",
-    "@php bin/console doctrine:fixtures:load --no-interaction"
-]
+      { id: "migrations", title: "Pourquoi des migrations", html: h`
+<p>Le schéma de la base évolue avec le code : nouvelle colonne, nouvelle table. Il faut appliquer ces changements <strong>dans le même ordre</strong> sur toutes les bases (la tienne, celle d'un collègue, la production) sans perdre les données existantes.</p>
+<p>Une <strong>migration</strong> est une classe PHP versionnée qui contient le SQL pour passer d'un état du schéma au suivant (<code>up()</code>) et pour revenir en arrière (<code>down()</code>). Doctrine note dans une table spéciale celles qui ont déjà été exécutées.</p>
+${table(["Commande", "Rôle"], [
+  ["<code>make:migration</code>", "compare les entités et la base, puis <strong>écrit</strong> le SQL manquant dans une nouvelle classe"],
+  ["<code>doctrine:migrations:migrate</code>", "<strong>exécute</strong> les migrations pas encore jouées"]
+])}
+${note("warn", "Pourquoi pas doctrine:schema:update --force ?", h`<p>Cette commande modifie le schéma directement, sans laisser de trace. Impossible de savoir ce qui a été appliqué en production, de relire le SQL avant ou de revenir en arrière. Une colonne renommée peut même être supprimée puis recréée vide. Les migrations sont relues, versionnées et rejouables.</p>`)}
+` },
+      { id: "fixtures", title: "Fixtures et Foundry : des données de test réalistes", html: h`
+<p>Pour développer une liste paginée, il faut des centaines d'annonces. Les saisir à la main est impossible, et une base vide ne révèle aucun problème d'affichage ou de performance.</p>
+<p>Les <strong>fixtures</strong> remplissent la base automatiquement. <strong>Foundry</strong> y ajoute des <strong>fabriques</strong> (<em>factories</em>) : on décrit une seule fois à quoi ressemble une annonce « typique », puis on en crée autant qu'on veut.</p>
+${C("php", "AdvertisementFactory::defaults()")`
+return [
+    'title' => self::faker()->text(100),           // au plus 100 caractères
+    'price' => self::faker()->numberBetween(0, 1500),
+    'location' => self::faker()->city(),           // locale fr_FR → villes françaises
+    'createdAt' => \DateTimeImmutable::createFromMutable(
+        self::faker()->dateTimeBetween('-2 months')  // dates étalées : le tri a un sens
+    ),
+];
+// AdvertisementFactory::createMany(500);
 `}
-<p>Une commande pour repartir d'une base propre et peuplée : <code>composer db</code>. <code>--if-exists</code> évite l'erreur la première fois, <code>--no-interaction</code> supprime les questions de confirmation.</p>
+<ul>
+  <li><strong>Faker</strong> génère des données crédibles. Les tests rencontrent ainsi des cas réalistes : titres longs, accents, prix à zéro.</li>
+  <li>Les valeurs respectent les <strong>contraintes de l'entité</strong>, sinon les fixtures créeraient des données qu'aucun formulaire n'accepterait.</li>
+  <li>Les dates sont <strong>étalées</strong> sur deux mois. Si toutes les annonces avaient la même date, le tri par date ne serait jamais vraiment vérifié.</li>
+  <li>On peut <strong>surcharger</strong> un champ : <code>createOne(['price' =&gt; 0])</code>. C'est très utile dans les tests.</li>
+</ul>
+<p>Le script <code>composer db</code> enchaîne suppression, création, migrations et fixtures. Il remet la base dans un état connu en une commande, ce qui permet d'expérimenter sans crainte.</p>
 ` }
     ],
-    todo: ["Créer l'entité <code>Advertisement</code> avec ses 6 champs", "Générer et exécuter la migration", "Installer DoctrineFixturesBundle et Foundry", "Écrire la fabrique (titre ≤ 100, description ≤ 500, prix 0–1500, ville française, date < 2 mois)", "Créer 500 annonces dans <code>AdvertisementFixtures</code>", "Ajouter le script <code>composer db</code>"],
     retenir: [
-      "<code>make:entity</code> écrit l'entité et le dépôt ; <code>make:migration</code> écrit le SQL ; <code>doctrine:migrations:migrate</code> l'exécute.",
-      "<code>updatedAt</code> est nullable : une annonce neuve n'a pas été modifiée.",
-      "Foundry : <code>defaults()</code> + Faker ; <code>createMany(500)</code> ; locale <code>fr_FR</code> pour des villes françaises.",
-      "<code>composer db</code> = drop (si existe) + create + migrate + fixtures."
+      "Un ORM traduit objets ↔ tables ; le mapping est décrit par des attributs <code>#[ORM\\…]</code>.",
+      "Doctrine = Data Mapper : l'entité est un objet simple, l'EntityManager écrit, le Repository lit.",
+      "<code>persist()</code> pour un nouvel objet, <code>flush()</code> écrit tout en une transaction.",
+      "Les migrations versionnent l'évolution du schéma : rejouables, relues, réversibles.",
+      "Foundry + Faker : des centaines de données réalistes et reproductibles ; <code>composer db</code> remet la base à zéro."
     ]
   });
 
   /* ------------------------------------------------------- 6 */
   CH.push({
-    id: "controleurs", icon: "route", title: "Contrôleurs, routes et Twig", short: "index, show, Bootstrap, Turbo",
-    lead: "Afficher la liste des annonces et le détail d'une annonce : routes, dépôt, gabarits et mise en page Bootstrap.",
+    id: "controleurs", icon: "route", title: "Routage, contrôleurs, services et Twig", short: "cycle du noyau, routes, injection de dépendances, Twig",
+    lead: "Comment une URL devient une page : le routeur, le contrôleur, le conteneur de services et le moteur de gabarits.",
+    question: "Pourquoi séparer la requête SQL, le contrôleur et le gabarit dans trois fichiers ?",
     sections: [
-      { id: "repo", title: "Une requête triée dans le dépôt", html: h`
-<p>Les requêtes vont dans le <strong>dépôt</strong> (<em>repository</em>), jamais dans le contrôleur. On veut les annonces de la plus récente à la plus ancienne.</p>
-${C("php", "src/Repository/AdvertisementRepository.php")`
-/**
- * @return Advertisement[]
- */
-public function findAllOrderedByDate(): array
-{
-    return $this->createQueryBuilder('a')
-        ->orderBy('a.createdAt', 'DESC')
-        ->getQuery()
-        ->getResult();
-}
-`}
+      { id: "mvc", title: "Qui fait quoi : la séparation des responsabilités", html: h`
+${table(["Couche", "Fichier", "Responsabilité", "Ne doit pas…"], [
+  ["Repository", "<code>AdvertisementRepository</code>", "construire les requêtes", "connaître HTTP ni HTML"],
+  ["Contrôleur", "<code>AdvertisementController</code>", "lire la requête, appeler les services, choisir la réponse", "contenir du SQL ni de HTML"],
+  ["Gabarit", "<code>advertisement/index.html.twig</code>", "afficher", "décider ou interroger la base"]
+])}
+<p><strong>Pourquoi ?</strong> Chaque couche change pour des raisons différentes. Un designer modifie le gabarit sans toucher au PHP ; une optimisation SQL ne touche que le repository. Une même requête (<code>findAllOrderedByDate()</code>) peut servir à plusieurs pages, à une commande console ou à un test.</p>
+<p>Le contrôleur reste <strong>mince</strong> : il orchestre. Si une méthode de contrôleur dépasse une dizaine de lignes, une partie de sa logique appartient probablement ailleurs.</p>
 ` },
-      { id: "controller", title: "Le contrôleur", html: h`
-${C("php", "src/Controller/AdvertisementController.php")`
-final class AdvertisementController extends AbstractController
-{
-    #[Route('/advertisement', name: 'app_advertisement_index', methods: ['GET'])]
-    public function index(AdvertisementRepository $advertisementRepository): Response
-    {
-        return $this->render('advertisement/index.html.twig', [
-            'advertisements' => $advertisementRepository->findAllOrderedByDate(),
-        ]);
-    }
-
-    #[Route('/advertisement/{id}', name: 'app_advertisement_show', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function show(Advertisement $advertisement): Response
-    {
-        return $this->render('advertisement/show.html.twig', [
-            'advertisement' => $advertisement,
-        ]);
-    }
-}
+      { id: "routage", title: "Le routeur : de l'URL au contrôleur", html: h`
+<p>Le routeur compare l'URL demandée à la liste des routes. Avec les <strong>attributs</strong>, la route est écrite juste au-dessus de la méthode qu'elle déclenche :</p>
+${C("php")`
+#[Route('/advertisement/{id}', name: 'app_advertisement_show', requirements: ['id' => '\d+'])]
+public function show(Advertisement $advertisement): Response
 `}
 <ul>
-<li><code>requirements: ['id' => '\d+']</code> : <code>{id}</code> n'accepte que des chiffres, donc <code>/advertisement/new</code> ne sera jamais pris pour une annonce. On peut aussi écrire <code>Requirement::DIGITS</code>.</li>
-<li><strong>EntityValueResolver</strong> : comme <code>show()</code> attend un <code>Advertisement</code> et que la route a un <code>{id}</code>, Symfony va le chercher avec <code>find($id)</code> et renvoie une <strong>404</strong> s'il n'existe pas.</li>
-<li>L'injection du dépôt en argument est de l'<strong>autowiring</strong> : le conteneur fournit le service d'après le type.</li>
+  <li><strong>Le nom</strong> (<code>app_advertisement_show</code>) est l'identifiant stable de la route. Les gabarits génèrent les liens par ce nom : <code>path('app_advertisement_show', {id: 3})</code>. Si l'URL change un jour, aucun lien ne casse.</li>
+  <li><strong>Le requirement</strong> <code>\d+</code> limite <code>{id}</code> à des chiffres. Sans lui, <code>/advertisement/new</code> serait interprété comme « l'annonce dont l'id est <code>new</code> » et entrerait en conflit avec la route de création.</li>
 </ul>
-${C("bash")`
-bin/console debug:router            # toutes les routes
-bin/console router:match /advertisement/12
-`}
+<p>Le routeur fonctionne aussi dans l'autre sens : il <strong>génère</strong> des URL à partir d'un nom et de paramètres.</p>
 ${widget("router")}
 ` },
-      { id: "twig", title: "Les gabarits Twig", html: h`
-${C("twig", "templates/advertisement/index.html.twig")`
-{% extends 'base.html.twig' %}
-
-{% block title %}Annonces{% endblock %}
-
-{% block body %}
-    <h1>Annonces</h1>
-    <div class="list-group">
-        {% for advertisement in advertisements %}
-            <a href="{{ path('app_advertisement_show', {id: advertisement.id}) }}"
-               class="list-group-item list-group-item-action">
-                {{ advertisement.title }}
-                <small class="text-body-secondary">{{ advertisement.createdAt|date('d/m/y') }}</small>
-            </a>
-        {% else %}
-            <p>Aucune annonce.</p>
-        {% endfor %}
-    </div>
-{% endblock %}
-`}
-${table(["Syntaxe", "Sens"], [
-  ["<code>{{ … }}</code>", "afficher (échappé automatiquement contre le XSS)"], ["<code>{% … %}</code>", "instruction : <code>if</code>, <code>for</code>, <code>block</code>, <code>extends</code>…"],
-  ["<code>{# … #}</code>", "commentaire"], ["<code>advertisement.title</code>", "appelle <code>getTitle()</code> (ou la propriété publique)"],
-  ["<code>|date('d/m/y')</code>", "filtre : date au format jj/mm/aa"], ["<code>path('route', {…})</code>", "génère l'URL relative d'une route"]
-])}
-` },
-      { id: "layout", title: "Mise en page : base, Bootstrap, Turbo", html: h`
-<p>Le TP désactive d'abord <strong>Turbo</strong> (qui transforme la navigation en requêtes AJAX et complique le débogage au début) :</p>
-${C("json", "assets/controllers.json")`
+      { id: "di", title: "Injection de dépendances et autowiring", html: h`
+<p>Le contrôleur a besoin du repository. Il ne le crée pas lui-même (<code>new AdvertisementRepository(...)</code>) : il le <strong>demande</strong>, et Symfony le lui fournit.</p>
+${C("php")`
+public function index(AdvertisementRepository $repository): Response
 {
-    "controllers": {
-        "@symfony/ux-turbo": {
-            "turbo-core": {
-                "enabled": false,
-                "fetch": "eager"
-            }
-        }
-    },
-    "entrypoints": []
+    return $this->render('advertisement/index.html.twig', [
+        'advertisements' => $repository->findAllOrderedByDate(),
+    ]);
 }
 `}
-${C("twig", "templates/base.html.twig (extrait)")`
-<!DOCTYPE html>
-<html lang="fr">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{% block title %}Symfony For Sale{% endblock %}</title>
-        {% block stylesheets %}{% endblock %}
-        {% block javascripts %}{% block importmap %}{{ importmap('app') }}{% endblock %}{% endblock %}
-    </head>
-    <body>
-        <nav class="navbar navbar-expand-lg bg-body-tertiary">…</nav>
-        <main class="container">
-            {% block body %}{% endblock %}
-        </main>
-    </body>
-</html>
-`}
+<p>Le <strong>conteneur de services</strong> connaît tous les objets utiles de l'application (repositories, mailer, routeur…) et sait comment les construire. L'<strong>autowiring</strong> lit le type du paramètre et injecte le service correspondant.</p>
+<p><strong>Pourquoi c'est mieux :</strong></p>
 <ul>
-<li>La balise <code>viewport</code> rend la page lisible sur mobile ; <code>lang="fr"</code> sert aux lecteurs d'écran et à la césure.</li>
-<li>Bootstrap est d'abord chargé par CDN, puis par AssetMapper au chapitre 12.</li>
-<li>Thème des formulaires Bootstrap : <code>form_themes: ['bootstrap_5_layout.html.twig']</code> dans <code>config/packages/twig.yaml</code>.</li>
+  <li>Le contrôleur ne connaît pas la façon de construire le repository (connexion, configuration…).</li>
+  <li>Chaque service n'est créé qu'une fois par requête, puis partagé.</li>
+  <li>En test, on peut remplacer un service par une version factice.</li>
 </ul>
-${C("php", "src/Controller/HomeController.php")`
-final class HomeController extends AbstractController
-{
-    #[Route('/', name: 'app_home')]
-    public function index(): Response
-    {
-        return $this->redirectToRoute('app_advertisement_index');
-    }
-}
-`}
+` },
+      { id: "resolver", title: "Value resolvers : Symfony charge l'entité pour toi", html: h`
+<p>Dans <code>show(Advertisement $advertisement)</code>, personne n'appelle <code>find()</code>. Un <strong>value resolver</strong> voit qu'un paramètre de type entité est attendu, prend <code>{id}</code> dans la route et charge l'annonce. Si elle n'existe pas, il lève une erreur <strong>404</strong> automatiquement.</p>
+<p>C'est un mécanisme général : Symfony remplit chaque paramètre du contrôleur selon son type. <code>Request</code> donne la requête, une entité est chargée, un service est injecté, et <code>#[MapQueryParameter]</code> (chapitre 9) lit un paramètre d'URL.</p>
+` },
+      { id: "twig", title: "Twig : pourquoi un moteur de gabarits", html: h`
+<p>On pourrait écrire du HTML dans du PHP. Twig apporte trois garanties :</p>
+<ol>
+  <li><strong>Échappement automatique.</strong> <code>{{ advertisement.title }}</code> transforme <code>&lt;</code> en <code>&amp;lt;</code>. Un titre contenant <code>&lt;script&gt;</code> s'affiche comme du texte au lieu de s'exécuter. C'est la protection contre le <strong>XSS</strong> (injection de script). En PHP brut, il faut penser à <code>htmlspecialchars()</code> partout, et un seul oubli suffit.</li>
+  <li><strong>Héritage.</strong> <code>base.html.twig</code> définit la structure commune (en-tête, menu, pied) avec des <code>{% block %}</code>. Chaque page fait <code>{% extends 'base.html.twig' %}</code> et ne remplit que ses blocs. La structure n'est écrite qu'une fois.</li>
+  <li><strong>Pas de logique métier.</strong> Twig limite volontairement ce qu'on peut faire : il force la séparation des responsabilités.</li>
+</ol>
+<p><code>{{ advertisement.title }}</code> appelle <code>getTitle()</code> : Twig cherche une propriété publique, puis <code>getTitle()</code>, <code>isTitle()</code> ou <code>hasTitle()</code>.</p>
+${note("info", "Pourquoi le TP désactive Turbo au début", h`<p>Turbo intercepte les clics et charge les pages en AJAX pour éviter les rechargements complets. C'est plus fluide, mais certains scripts ne se relancent plus et les erreurs deviennent moins visibles. On le désactive pour comprendre d'abord le fonctionnement HTTP classique : un clic, une requête, une page.</p>`)}
 ` }
     ],
-    todo: ["Écrire <code>findAllOrderedByDate()</code>", "Créer <code>index</code> et <code>show</code> avec requirement sur <code>id</code>", "Relier liste et détail par des liens <code>path()</code>", "Désactiver Turbo dans <code>assets/controllers.json</code>", "Mettre en page avec Bootstrap (navbar, container, list-group, card)", "Ajouter la redirection de <code>/</code> vers la liste", "Activer le thème de formulaire Bootstrap"],
     retenir: [
-      "Les requêtes vivent dans le dépôt ; le contrôleur orchestre et rend un gabarit.",
-      "<code>requirements: ['id' => '\\d+']</code> limite <code>{id}</code> aux chiffres.",
-      "L'EntityValueResolver charge l'entité depuis <code>{id}</code> et renvoie 404 si elle n'existe pas.",
-      "Twig échappe <code>{{ }}</code> par défaut ; <code>path()</code> génère les URL à partir des noms de routes.",
-      "<code>redirectToRoute()</code> renvoie une réponse 302 vers une autre route."
+      "Repository = requêtes, contrôleur = orchestration, gabarit = affichage.",
+      "Une route a un nom stable : on génère les liens avec <code>path()</code>, jamais en écrivant l'URL.",
+      "<code>requirements</code> évite les conflits entre <code>/advertisement/{id}</code> et <code>/advertisement/new</code>.",
+      "Le conteneur de services injecte les dépendances par leur type (autowiring).",
+      "Un paramètre de type entité est chargé automatiquement ; s'il n'existe pas, la réponse est 404.",
+      "Twig échappe <code>{{ }}</code> par défaut (anti-XSS) et factorise la mise en page par héritage."
     ]
   });
 
   /* ------------------------------------------------------- 7 */
   CH.push({
-    id: "formulaires", icon: "form", title: "Formulaires, validation et CRUD", short: "FormType, Assert, Timestampable, CSRF",
-    lead: "Créer, modifier et supprimer une annonce proprement : formulaire, contraintes, dates automatiques et protection CSRF.",
+    id: "formulaires", icon: "form", title: "Formulaires, validation et sécurité des actions", short: "cycle d'un formulaire, validation, CSRF, PRG, Timestampable",
+    lead: "Ce qui se passe entre le clic sur « Enregistrer » et la ligne en base : lecture, validation, protection et redirection.",
+    question: "Pourquoi valider côté serveur si le navigateur vérifie déjà les champs ?",
     sections: [
-      { id: "type", title: "Le type de formulaire", html: h`
-${C("bash")`
-bin/console make:form AdvertisementType Advertisement
-`}
-${C("php", "src/Form/AdvertisementType.php")`
-class AdvertisementType extends AbstractType
-{
-    public function buildForm(FormBuilderInterface $builder, array $options): void
-    {
-        $builder
-            ->add('title', null, ['attr' => ['minlength' => 10, 'maxlength' => 100]])
-            ->add('description', null, ['attr' => ['minlength' => 20, 'maxlength' => 1000]])
-            ->add('price', null, ['attr' => ['min' => 0]])
-            ->add('location', null, ['attr' => ['minlength' => 2, 'maxlength' => 100]])
-            // createdAt et updatedAt retirés : ils ne se saisissent pas
-        ;
-    }
+      { id: "cycle", title: "Le cycle de vie d'un formulaire", html: h`
+<p>Le même contrôleur gère l'affichage (GET) et l'envoi (POST) du formulaire :</p>
+${C("php")`
+$form = $this->createForm(AdvertisementType::class, $advertisement);
+$form->handleRequest($request);   // lit $_POST et remplit l'objet
 
-    public function configureOptions(OptionsResolver $resolver): void
-    {
-        $resolver->setDefaults(['data_class' => Advertisement::class]);
-    }
+if ($form->isSubmitted() && $form->isValid()) {
+    $em->flush();
+    return $this->redirectToRoute('app_advertisement_show', [...], Response::HTTP_SEE_OTHER);
 }
+return $this->render('advertisement/edit.html.twig', ['form' => $form]);  // 1er affichage ou erreurs
 `}
+<p>Un <code>FormType</code> décrit les champs et leur lien avec l'objet. Le composant Form fait le travail fastidieux : convertir les chaînes reçues en types PHP (dates, nombres, entités), remplir l'objet, gérer les erreurs par champ et afficher le HTML.</p>
+${note("info", "Pourquoi le TP retire les champs de date", h`<p>Ce que le formulaire contient, l'utilisateur peut le modifier. Laisser <code>createdAt</code> dans le formulaire permettrait de choisir la date de publication. Seules les données réellement saisies par l'utilisateur doivent figurer dans le formulaire.</p>`)}
 ` },
-      { id: "assert", title: "Les contraintes de validation", html: h`
-<p>La vraie validation est côté <strong>serveur</strong>, sur l'entité. Les attributs HTML (<code>minlength</code>, <code>min</code>…) ne sont qu'un confort : n'importe qui peut les retirer avec l'inspecteur du navigateur.</p>
-${C("php", "src/Entity/Advertisement.php")`
-use Symfony\Component\Validator\Constraints as Assert;
-
+      { id: "validation", title: "Validation : le serveur ne fait confiance à personne", html: h`
+<p>Les attributs HTML (<code>required</code>, <code>maxlength</code>, <code>min</code>) sont un <strong>confort</strong> : ils évitent un aller-retour au serveur. Mais n'importe qui peut les retirer avec les outils du navigateur, ou envoyer une requête sans navigateur (<code>curl</code>). Seule la validation <strong>côté serveur</strong> protège réellement la base.</p>
+${C("php")`
 #[Assert\NotBlank]
 #[Assert\Length(min: 10, max: 100)]
 private ?string $title = null;
 
-#[Assert\NotBlank]
-#[Assert\Length(min: 20, max: 1000)]
-private ?string $description = null;
-
 #[Assert\NotNull]
 #[Assert\PositiveOrZero]
 private ?int $price = null;
-
-#[Assert\NotBlank]
-#[Assert\Length(min: 2, max: 100)]
-private ?string $location = null;
 `}
+<p><strong>Pourquoi les contraintes sont sur l'entité et pas sur le formulaire ?</strong> Une annonce peut être créée par un formulaire, une commande console, une API ou des fixtures. Placer les règles sur l'entité garantit qu'elles s'appliquent quel que soit le chemin.</p>
+<p>Un formulaire invalide renvoie le code <strong>422</strong> (<em>Unprocessable Content</em>) : la requête est bien formée mais son contenu est refusé. Turbo et les tests s'appuient sur ce code pour savoir que l'envoi a échoué.</p>
 ${widget("validator")}
 ` },
-      { id: "timestampable", title: "Dates automatiques : Timestampable", html: h`
-${C("bash")`
-composer require stof/doctrine-extensions-bundle
+      { id: "prg", title: "Post/Redirect/Get", html: h`
+<p>Après un POST réussi, on ne renvoie pas une page : on <strong>redirige</strong>.</p>
+${C("text")`
+POST /advertisement/new  ──▶  303 See Other, Location: /advertisement/42
+GET  /advertisement/42   ──▶  200 page de l'annonce
 `}
-${C("yaml", "config/packages/stof_doctrine_extensions.yaml")`
-stof_doctrine_extensions:
-    default_locale: fr_FR
-    orm:
-        default:
-            timestampable: true
-`}
-${C("php", "src/Entity/Advertisement.php")`
-use Gedmo\Mapping\Annotation as Gedmo;
-
-#[ORM\Column]
+<p><strong>Pourquoi ?</strong> Si le serveur affiche directement une page après le POST, un rafraîchissement (<kbd>F5</kbd>) renvoie le formulaire : l'annonce est créée deux fois. Après une redirection, la dernière requête est un GET, qu'on peut rejouer sans effet.</p>
+<p>Le code <strong>303</strong> dit explicitement au navigateur de suivre la redirection en GET, même si la requête d'origine était un POST.</p>
+` },
+      { id: "csrf", title: "CSRF et suppression", html: h`
+<p>Une attaque <strong>CSRF</strong> (<em>Cross-Site Request Forgery</em>) piège un utilisateur connecté. Il visite un site malveillant qui contient un formulaire invisible envoyé automatiquement vers <code>/advertisement/3/delete</code>. Le navigateur joint le cookie de session : le serveur croit que c'est l'utilisateur qui a cliqué.</p>
+<p><strong>La parade :</strong> chaque formulaire contient un <strong>jeton</strong> aléatoire lié à la session. Le site malveillant ne peut pas le lire, à cause de la règle de même origine du navigateur. Une requête sans le bon jeton est refusée. Les formulaires Symfony l'ajoutent automatiquement ; pour un formulaire écrit à la main, on utilise <code>csrf_token()</code> et <code>isCsrfTokenValid()</code>.</p>
+${note("warn", "Pourquoi jamais de suppression en GET", h`<p>Une requête GET doit être <strong>sûre</strong> : elle lit sans modifier. Les navigateurs préchargent des liens, les robots d'indexation les suivent, une simple balise <code>&lt;img src="…/delete"&gt;</code> déclenche un GET. Un lien « Supprimer » en GET peut effacer des données sans que personne n'ait cliqué. On supprime donc en <strong>POST</strong>, avec un jeton CSRF.</p>`)}
+` },
+      { id: "timestampable", title: "Timestampable : réagir aux événements de Doctrine", html: h`
+<p>Mettre <code>createdAt</code> et <code>updatedAt</code> à jour à la main dans chaque contrôleur, c'est risquer d'oublier. Doctrine émet des <strong>événements</strong> pendant le <code>flush()</code> : <code>prePersist</code> avant un INSERT, <code>preUpdate</code> avant un UPDATE.</p>
+<p>L'extension <strong>Timestampable</strong> (StofDoctrineExtensionsBundle) écoute ces événements et remplit les dates toute seule :</p>
+${C("php")`
 #[Gedmo\Timestampable(on: 'create')]
 private ?\DateTimeImmutable $createdAt = null;
 
-#[ORM\Column(nullable: true)]
 #[Gedmo\Timestampable(on: 'change', field: ['title', 'description', 'price', 'location'])]
-private ?\DateTimeImmutable $updatedAt = null;
+private ?\DateTimeImmutable $updatedAt = null;   // nullable : jamais modifiée au départ
 `}
-<p><code>on: 'change'</code> avec <code>field</code> : <code>updatedAt</code> n'est mis à jour que si l'un de ces champs change réellement. Pour <code>on: 'create'</code>, l'extension ne remplit le champ que s'il est vide : les dates données par les fixtures sont conservées.</p>
-` },
-      { id: "crud", title: "Créer et modifier", html: h`
-${C("php", "src/Controller/AdvertisementController.php")`
-#[Route('/advertisement/new', name: 'app_advertisement_new', methods: ['GET', 'POST'])]
-public function new(Request $request, EntityManagerInterface $entityManager): Response
-{
-    $advertisement = new Advertisement();
-    $form = $this->createForm(AdvertisementType::class, $advertisement);
-    $form->handleRequest($request);
-
-    if ($form->isSubmitted() && $form->isValid()) {
-        $entityManager->persist($advertisement);
-        $entityManager->flush();
-
-        return $this->redirectToRoute('app_advertisement_show', ['id' => $advertisement->getId()], Response::HTTP_SEE_OTHER);
-    }
-
-    return $this->render('advertisement/new.html.twig', ['form' => $form]);
-}
-
-#[Route('/advertisement/{id}/edit', name: 'app_advertisement_edit', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
-public function edit(Request $request, Advertisement $advertisement, EntityManagerInterface $entityManager): Response
-{
-    $form = $this->createForm(AdvertisementType::class, $advertisement);
-    $form->handleRequest($request);
-
-    if ($form->isSubmitted() && $form->isValid()) {
-        $entityManager->flush();          // pas de persist : l'entité est déjà suivie
-
-        return $this->redirectToRoute('app_advertisement_show', ['id' => $advertisement->getId()], Response::HTTP_SEE_OTHER);
-    }
-
-    return $this->render('advertisement/edit.html.twig', ['advertisement' => $advertisement, 'form' => $form]);
-}
-`}
-${C("twig", "templates/advertisement/_form.html.twig")`
-{{ form_start(form) }}
-    {{ form_widget(form) }}
-    <button class="btn btn-primary">{{ button_label|default('Enregistrer') }}</button>
-{{ form_end(form) }}
-`}
-${C("twig", "templates/advertisement/new.html.twig")`
-{% block body %}
-    <h1>Nouvelle annonce</h1>
-    {{ include('advertisement/_form.html.twig', {button_label: 'Créer'}) }}
-{% endblock %}
-`}
-${note("exam", "Post / Redirect / Get", h`<p>Après un POST réussi on <strong>redirige</strong> (303 See Other) au lieu d'afficher directement une page : un rechargement de page ne renverra pas le formulaire une deuxième fois. Si le formulaire est invalide, <code>render()</code> renvoie automatiquement le code <strong>422</strong>.</p>`)}
-` },
-      { id: "delete", title: "Supprimer en sécurité", html: h`
-<p>La suppression se fait en <strong>POST</strong> sur la même URL que le détail : c'est la méthode HTTP qui distingue les deux routes. Une suppression en GET serait déclenchée par un simple lien, un préchargement du navigateur ou un robot.</p>
-${C("php", "src/Controller/AdvertisementController.php")`
-#[Route('/advertisement/{id}', name: 'app_advertisement_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
-public function delete(Request $request, Advertisement $advertisement, EntityManagerInterface $entityManager): Response
-{
-    if ($this->isCsrfTokenValid('delete'.$advertisement->getId(), $request->getPayload()->getString('_token'))) {
-        $entityManager->remove($advertisement);
-        $entityManager->flush();
-    }
-
-    return $this->redirectToRoute('app_advertisement_index', [], Response::HTTP_SEE_OTHER);
-}
-`}
-${C("twig", "templates/advertisement/_delete_form.html.twig")`
-<form method="post" action="{{ path('app_advertisement_delete', {id: advertisement.id}) }}"
-      onsubmit="return confirm('Supprimer définitivement cette annonce ?');">
-    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ advertisement.id) }}">
-    <button class="btn btn-danger">Supprimer</button>
-</form>
-`}
-${note("info", "CSRF en une phrase", h`<p>Un site malveillant peut faire envoyer à ton navigateur, connecté, un formulaire vers ton application. Le jeton CSRF, secret et lié à la session, prouve que le formulaire vient bien de tes pages. Les formulaires Symfony l'ajoutent tout seuls ; pour un formulaire écrit à la main, on le génère avec <code>csrf_token()</code> et on le vérifie avec <code>isCsrfTokenValid()</code>.</p>`)}
+<p><code>on: 'change'</code> avec une liste de champs est plus précis que <code>on: 'update'</code> : la date de modification ne bouge que si le <strong>contenu</strong> de l'annonce change. Un changement technique (son état, un like) ne fait pas croire à l'acheteur que l'annonce a été réécrite.</p>
+<p>La règle est écrite une seule fois et s'applique à toute modification, quel que soit son point de départ. Le même mécanisme servira pour <strong>Blameable</strong> (le propriétaire) au chapitre 13.</p>
+<p><code>DateTimeImmutable</code> est préféré à <code>DateTime</code> : un objet immuable ne peut pas être modifié par erreur ailleurs dans le code.</p>
 ` }
     ],
-    todo: ["Générer <code>AdvertisementType</code> et retirer les champs de date", "Ajouter les contraintes et les attributs HTML équivalents", "Installer StofDoctrineExtensionsBundle et configurer Timestampable", "Écrire <code>_form.html.twig</code>, <code>new</code> et <code>edit</code>", "Supprimer en POST avec <code>confirm()</code> et jeton CSRF vérifié"],
     retenir: [
-      "Validation serveur avec <code>#[Assert\\…]</code> ; les attributs HTML ne sont qu'un confort.",
-      "<code>handleRequest()</code> puis <code>isSubmitted() &amp;&amp; isValid()</code> ; formulaire invalide → 422.",
-      "Nouvelle entité : <code>persist()</code> + <code>flush()</code> ; entité existante : <code>flush()</code> suffit.",
-      "Après un POST réussi : redirection 303 (motif Post/Redirect/Get).",
-      "Suppression en POST + jeton CSRF ; <code>Timestampable</code> gère <code>createdAt</code> et <code>updatedAt</code>."
+      "<code>handleRequest()</code> remplit l'objet ; <code>isSubmitted() &amp;&amp; isValid()</code> avant d'écrire.",
+      "La validation serveur (<code>#[Assert]</code> sur l'entité) est la seule fiable ; le HTML n'est qu'un confort.",
+      "Formulaire invalide → 422 ; succès → redirection 303 (Post/Redirect/Get, pas de double envoi).",
+      "Le jeton CSRF prouve que la requête vient de ton propre formulaire.",
+      "GET ne modifie jamais rien : suppression en POST.",
+      "Timestampable écoute les événements de Doctrine pour remplir les dates automatiquement."
     ]
   });
 
   /* ------------------------------------------------------- 8 */
   CH.push({
-    id: "categories", icon: "tag", title: "Catégories et relations", short: "ManyToOne, fixtures ordonnées, Story",
-    lead: "Ranger chaque annonce dans une catégorie : relation Doctrine, données de référence, fragments Twig réutilisables.",
+    id: "categories", icon: "tag", title: "Relations entre entités", short: "clé étrangère, côté propriétaire, chargement paresseux, Stories",
+    lead: "Comment une relation PHP devient une clé étrangère, qui décide de sa valeur, et comment les fixtures gèrent les dépendances entre données.",
+    question: "Pourquoi distinguer un « côté propriétaire » et un « côté inverse » dans une relation ?",
     sections: [
-      { id: "relation", title: "La relation ManyToOne", html: h`
-${C("bash")`
-bin/console make:entity Category          # name : string(50)
-bin/console make:entity Advertisement     # ajout de category : relation ManyToOne
-`}
-${C("php", "src/Entity/Advertisement.php")`
+      { id: "fk", title: "De la référence objet à la clé étrangère", html: h`
+<p>En PHP, une annonce <strong>contient</strong> sa catégorie : <code>$ad-&gt;getCategory()</code> renvoie un objet. En SQL, la table <code>advertisement</code> contient seulement une colonne <code>category_id</code>, une <strong>clé étrangère</strong> vers <code>category.id</code>.</p>
+${table(["Relation", "Exemple du TP", "En base"], [
+  ["ManyToOne", "plusieurs annonces → une catégorie", "colonne <code>category_id</code> dans <code>advertisement</code>"],
+  ["OneToMany", "une catégorie → ses annonces", "rien : c'est la vue inverse de la même clé"],
+  ["ManyToMany", "utilisateurs ↔ annonces aimées (ch. 16)", "une table de jointure à deux colonnes"]
+])}
+<p>La clé étrangère garantit l'<strong>intégrité référentielle</strong> : la base refuse une annonce qui pointe vers une catégorie inexistante. <code>nullable: false</code> rend la catégorie obligatoire au niveau de la base, pas seulement du formulaire.</p>
+<div class="erd-wrap"><div data-erd></div><div class="erd-panel" data-erd-panel></div></div>
+` },
+      { id: "owning", title: "Côté propriétaire et côté inverse", html: h`
+<p>Une relation bidirectionnelle existe deux fois en PHP (<code>$ad-&gt;category</code> et <code>$category-&gt;advertisements</code>) mais une seule fois en base (la colonne <code>category_id</code>). Doctrine doit savoir quel côté fait foi : c'est le <strong>côté propriétaire</strong>.</p>
+${C("php")`
+// Advertisement : côté PROPRIÉTAIRE, il porte la clé étrangère
 #[ORM\ManyToOne(inversedBy: 'advertisements')]
 #[ORM\JoinColumn(nullable: false)]
 private ?Category $category = null;
-`}
-${C("php", "src/Entity/Category.php")`
-/**
- * @var Collection<int, Advertisement>
- */
+
+// Category : côté INVERSE, simple reflet
 #[ORM\OneToMany(targetEntity: Advertisement::class, mappedBy: 'category')]
 private Collection $advertisements;
-
-public function __construct()
-{
-    $this->advertisements = new ArrayCollection();
-}
 `}
-<p>Le côté <strong>propriétaire</strong> est <code>Advertisement::$category</code> : c'est lui qui porte la colonne <code>category_id</code> et que Doctrine lit pour écrire la clé étrangère. <code>Category::$advertisements</code> est le côté <strong>inverse</strong> (<code>mappedBy</code>), pratique pour naviguer mais ignoré à l'écriture.</p>
-${note("warn", null, h`<p>La nouvelle colonne est <code>NOT NULL</code> : la migration échoue si la table contient déjà des annonces sans catégorie. Pendant le développement, on recrée tout avec <code>composer db</code>.</p>`)}
-<div class="erd-wrap"><div data-erd></div><div class="erd-panel" data-erd-panel></div></div>
+${note("warn", "Le piège", h`<p>Doctrine ne lit <strong>que le côté propriétaire</strong> au moment du <code>flush()</code>. Ajouter une annonce dans <code>$category-&gt;advertisements</code> sans appeler <code>$ad-&gt;setCategory()</code> n'enregistre rien. C'est pourquoi les méthodes générées <code>addAdvertisement()</code> appellent aussi <code>setCategory($this)</code> : les deux côtés restent cohérents en mémoire.</p>`)}
 ` },
-      { id: "fixtures", title: "Des catégories depuis un fichier", html: h`
-<p>La liste des catégories est une donnée de référence, rangée dans <code>data/category.txt</code> (une catégorie par ligne). Pour trouver ce fichier, la fixture reçoit le chemin du projet par <strong>injection</strong> :</p>
-${C("php", "src/DataFixtures/CategoryFixtures.php")`
-class CategoryFixtures extends Fixture
-{
-    public function __construct(
-        #[Autowire('%kernel.project_dir%')]
-        private readonly string $projectDir,
-    ) {
-    }
-
-    public function load(ObjectManager $manager): void
-    {
-        $names = file($this->projectDir.'/data/category.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-
-        foreach ($names as $name) {
-            CategoryFactory::createOne(['name' => $name]);
-        }
-    }
-}
-`}
-${C("php", "src/DataFixtures/AdvertisementFixtures.php")`
-class AdvertisementFixtures extends Fixture implements DependentFixtureInterface
-{
-    public function load(ObjectManager $manager): void
-    {
-        AdvertisementFactory::createMany(500, fn () => [
-            'category' => CategoryFactory::random(),
-        ]);
-    }
-
-    public function getDependencies(): array
-    {
-        return [CategoryFixtures::class];   // les catégories d'abord
-    }
-}
-`}
-${note("exam", null, h`<p>Pourquoi <code>fn () =&gt; [...]</code> et pas directement un tableau ? La fonction est appelée <strong>pour chaque</strong> annonce : chacune tire sa propre catégorie au hasard. Avec un tableau simple, les 500 annonces auraient la même.</p>`)}
+      { id: "lazy", title: "Chargement paresseux et proxies", html: h`
+<p>Quand Doctrine charge une annonce, il ne charge pas sa catégorie. Il place à la place un <strong>proxy</strong> : un faux objet <code>Category</code> qui ne connaît que son id. La vraie requête n'est faite qu'au premier appel, par exemple <code>getName()</code>. C'est le <strong>chargement paresseux</strong> (<em>lazy loading</em>).</p>
+<p><strong>Pourquoi ?</strong> Sinon, charger une annonce chargerait sa catégorie, puis toutes les annonces de cette catégorie, puis leurs auteurs… et finalement toute la base. Le revers de ce choix est le problème <strong>N+1</strong>, étudié au chapitre suivant.</p>
 ` },
-      { id: "story", title: "Les Stories Foundry", html: h`
-<p>Une <strong>Story</strong> regroupe un jeu de données nommé et réutilisable, dans les fixtures comme dans les tests. Elle expose des <em>états</em> (un objet précis) et des <em>pools</em> (des ensembles où piocher au hasard).</p>
-${C("php", "src/Story/CategoryStory.php")`
-final class CategoryStory extends Story
-{
-    public function __construct(
-        #[Autowire('%kernel.project_dir%')]
-        private readonly string $projectDir,
-    ) {
-    }
-
-    public function build(): void
-    {
-        $this->addState('category_without_advertisement', CategoryFactory::createOne(['name' => 'Catégorie vide']));
-
-        foreach (file($this->projectDir.'/data/category.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $name) {
-            $this->addToPool('categories', CategoryFactory::createOne(['name' => $name]));
-        }
-    }
-}
-`}
-${C("php", "utilisation")`
-CategoryStory::load();
-AdvertisementFactory::createMany(500, fn () => [
-    'category' => CategoryStory::getRandom('categories'),
-]);
-$empty = CategoryStory::get('category_without_advertisement');
-`}
-${note("warn", "flush_after et les pools", h`<p>Foundry 2 propose <code>flush_after()</code> pour regrouper les insertions en un seul <code>flush</code> (beaucoup plus rapide). Le sujet signale une anomalie quand on l'utilise avec les pools d'une Story : applique le contournement donné dans le sujet plutôt que de le généraliser partout.</p>`)}
+      { id: "fixtures", title: "Fixtures dépendantes et Stories", html: h`
+<p>Une annonce exige une catégorie : les catégories doivent donc exister <strong>avant</strong> les annonces. <code>DependentFixtureInterface::getDependencies()</code> déclare cet ordre, et Doctrine trie les fixtures en conséquence.</p>
+<p>Les catégories viennent d'un fichier <code>data/category.txt</code>. Le chemin est obtenu avec <code>#[Autowire('%kernel.project_dir%')]</code>, qui injecte un <strong>paramètre</strong> du conteneur au lieu d'un service. On ne code jamais un chemin absolu en dur : il change d'une machine à l'autre.</p>
+<p>Une <strong>Story</strong> Foundry regroupe un ensemble de données liées et leur donne des noms :</p>
+${table(["Méthode", "Usage"], [
+  ["<code>addState('name', $obj)</code> / <code>get('name')</code>", "un objet précis à retrouver (un admin connu dans les tests)"],
+  ["<code>addToPool('pool', $objs)</code> / <code>getRandom('pool')</code>", "un réservoir où piocher au hasard"]
+])}
+<p><code>'category' =&gt; fn () =&gt; CategoryStory::getRandom('categories')</code> : la <strong>fonction</strong> est rappelée pour chaque annonce, donc chacune reçoit une catégorie différente. Sans <code>fn</code>, la valeur serait calculée une seule fois et les 500 annonces auraient la même catégorie.</p>
 ` },
-      { id: "pages", title: "Pages catégories et fragments", html: h`
-${C("php", "src/Controller/CategoryController.php")`
-#[Route('/category', name: 'app_category_index', methods: ['GET'])]
-public function index(CategoryRepository $categoryRepository): Response
-{
-    return $this->render('category/index.html.twig', [
-        'categories' => $categoryRepository->findBy([], ['name' => 'ASC']),
-    ]);
-}
-`}
-<p>La liste des annonces d'une catégorie ressemble trait pour trait à la liste générale : on extrait un <strong>fragment</strong> (préfixé <code>_</code>) dont on personnalise le titre.</p>
-${C("twig", "templates/advertisement/_list.html.twig")`
-<h1>{{ title|default('Annonces') }}</h1>
-<div class="list-group">
-    {% for advertisement in advertisements %}
-        <div class="list-group-item">
-            <a href="{{ path('app_advertisement_show', {id: advertisement.id}) }}">{{ advertisement.title }}</a>
-            <a class="badge text-bg-secondary" href="{{ path('app_category_show', {id: advertisement.category.id}) }}">
-                {{ advertisement.category.name }}
-            </a>
-        </div>
-    {% endfor %}
-</div>
-`}
-${C("twig", "templates/category/show.html.twig")`
+      { id: "fragments", title: "Fragments Twig : réutiliser sans dupliquer", html: h`
+<p>La liste des annonces apparaît sur la page d'accueil et sur chaque page de catégorie. Plutôt que de copier le HTML, on l'extrait dans un <strong>fragment</strong> (<code>_list.html.twig</code>, le tiret bas signale un morceau de page) inclus avec des variables :</p>
+${C("twig")`
 {{ include('advertisement/_list.html.twig', {
     advertisements: category.advertisements,
-    title: 'Annonces de la catégorie ' ~ category.name,
+    title: 'Annonces de la catégorie ' ~ category.name
 }) }}
 `}
-${C("php", "src/Form/AdvertisementType.php")`
-->add('category', EntityType::class, [
-    'class' => Category::class,
-    'choice_label' => 'name',
-    'placeholder' => 'Choisir une catégorie',
-    'query_builder' => fn (CategoryRepository $repository) => $repository->createQueryBuilder('c')->orderBy('c.name', 'ASC'),
-])
-`}
+<p>Le fragment ne dépend que de ce qu'on lui passe : il est réutilisable partout, et une correction s'applique à toutes les pages en même temps.</p>
 ` }
     ],
-    todo: ["Créer <code>Category</code> et la relation obligatoire, migrer", "Placer <code>category.txt</code> dans <code>data/</code> et écrire <code>CategoryFixtures</code> avec <code>#[Autowire]</code>", "Ordonner les fixtures avec <code>DependentFixtureInterface</code>", "Écrire la Story (état et pool)", "Pages catégories triées et fragment de liste au titre personnalisable", "Badges de catégorie, entrée de menu, <code>EntityType</code> avec placeholder"],
     retenir: [
-      "ManyToOne = côté propriétaire, porte la clé étrangère ; OneToMany <code>mappedBy</code> = côté inverse.",
-      "<code>#[Autowire('%kernel.project_dir%')]</code> injecte un paramètre du conteneur.",
-      "<code>DependentFixtureInterface::getDependencies()</code> ordonne le chargement des fixtures.",
-      "Story : <code>addState()</code> / <code>get()</code> pour un objet nommé, <code>addToPool()</code> / <code>getRandom()</code> pour piocher.",
-      "Un fragment Twig se réutilise avec <code>include()</code> et des variables."
+      "ManyToOne = clé étrangère dans la table ; OneToMany = vue inverse, rien en base.",
+      "Seul le côté propriétaire (celui qui a <code>inversedBy</code> et la colonne) est lu au <code>flush()</code>.",
+      "Les relations sont chargées à la demande via des proxies (lazy loading).",
+      "<code>getDependencies()</code> ordonne les fixtures ; une Story nomme des objets et des réservoirs.",
+      "<code>fn () =&gt; …</code> dans une fabrique est réévalué pour chaque objet créé.",
+      "Un fragment Twig + <code>include()</code> évite de dupliquer du HTML."
     ]
   });
 
   /* ------------------------------------------------------- 9 */
   CH.push({
-    id: "performances", icon: "gauge", title: "Performances", short: "N+1, jointures, pagination, MapEntity",
-    lead: "La page liste déclenche des dizaines de requêtes et charge 500 lignes pour en montrer 15. On corrige les deux.",
+    id: "performances", icon: "gauge", title: "Performances : requêtes et pagination", short: "N+1, fetch join, LIMIT/OFFSET, MapEntity",
+    lead: "Comprendre pourquoi une page lente fait souvent trop de requêtes plutôt que des requêtes lentes, et comment paginer correctement.",
+    question: "Pourquoi une page qui affiche 15 annonces peut-elle exécuter 16 requêtes SQL ?",
     sections: [
       { id: "n1", title: "Le problème N+1", html: h`
-<p>La liste affiche le nom de la catégorie de chaque annonce. Doctrine charge les annonces en <strong>1</strong> requête, puis, à chaque <code>advertisement.category.name</code> encore inconnu, lance une requête pour cette catégorie : <strong>N</strong> requêtes de plus. La barre de débogage (onglet Doctrine) le montre immédiatement.</p>
-${C("php", "src/Repository/AdvertisementRepository.php")`
-public function findAllOrderedByDateWithCategory(): array
-{
-    return $this->createQueryBuilder('a')
-        ->innerJoin('a.category', 'c')
-        ->addSelect('c')                 // hydrate aussi la catégorie
-        ->orderBy('a.createdAt', 'DESC')
-        ->getQuery()
-        ->getResult();
-}
+<p>C'est la conséquence directe du chargement paresseux :</p>
+${C("text")`
+SELECT * FROM advertisement LIMIT 15;          -- 1 requête pour la liste
+SELECT * FROM category WHERE id = 4;            -- 1 par catégorie affichée
+SELECT * FROM category WHERE id = 7;            --   … dans la boucle Twig
+...                                             -- = 1 + N requêtes
 `}
-${note("exam", null, h`<p>Sans <code>addSelect('c')</code>, la jointure sert à filtrer mais les catégories ne sont <strong>pas chargées</strong> : le N+1 reste. Et Doctrine garde chaque entité chargée dans son <em>identity map</em> : en pratique, il fait une requête par catégorie <em>distincte</em> rencontrée, pas forcément une par annonce.</p>`)}
-` },
-      { id: "knp", title: "Pagination avec KnpPaginator", html: h`
-${C("bash")`
-composer require knplabs/knp-paginator-bundle
-bin/console cache:clear
-`}
-${C("yaml", "config/packages/knp_paginator.yaml")`
-knp_paginator:
-    page_range: 5
-    default_options:
-        page_name: page
-    template:
-        pagination: '@KnpPaginator/Pagination/bootstrap_v5_pagination.html.twig'
-`}
-${C("php", "src/Controller/AdvertisementController.php")`
-#[Route('/advertisement', name: 'app_advertisement_index', methods: ['GET'])]
-public function index(
-    AdvertisementRepository $advertisementRepository,
-    PaginatorInterface $paginator,
-    #[MapQueryParameter] int $page = 1,
-): Response {
-    $pagination = $paginator->paginate(
-        $advertisementRepository->queryAllOrderedByDateWithCategory(),
-        $page,
-        15,
-    );
-
-    return $this->render('advertisement/index.html.twig', ['pagination' => $pagination]);
-}
-`}
-${C("twig", "templates/advertisement/index.html.twig")`
-<p>{{ pagination.getTotalItemCount }} annonces</p>
-{% for advertisement in pagination %}
-    …
-{% endfor %}
-{{ knp_pagination_render(pagination) }}
-`}
-<p><code>#[MapQueryParameter]</code> lit <code>?page=3</code> dans l'URL, le convertit en <code>int</code> et utilise la valeur par défaut s'il est absent.</p>
-` },
-      { id: "query", title: "Paginer une requête, pas un résultat", html: h`
-<p>Si le dépôt renvoie un <strong>tableau</strong> (<code>getResult()</code>), les 500 annonces sont chargées puis découpées en PHP. En lui passant une <strong>Query</strong>, KnpPaginator ajoute <code>LIMIT 15 OFFSET …</code> en SQL et une requête <code>COUNT</code> pour le nombre total.</p>
-${C("php", "src/Repository/AdvertisementRepository.php")`
-public function queryAllOrderedByDateWithCategory(): Query
-{
-    return $this->createQueryBuilder('a')
-        ->innerJoin('a.category', 'c')
-        ->addSelect('c')
-        ->orderBy('a.createdAt', 'DESC')
-        ->getQuery();                    // pas de getResult()
-}
-`}
-<p>Le renommage <code>find…</code> → <code>query…</code> rend visible ce que renvoie la méthode. Joue avec les interrupteurs pour voir l'effet réel sur les requêtes :</p>
+<p>Chaque requête est rapide, mais chacune coûte un aller-retour avec la base. Cent allers-retours de 2 ms font 200 ms, sans compter que le problème grossit avec le nombre de lignes. Il est invisible avec 3 annonces de test : d'où l'intérêt des fixtures en nombre.</p>
+<p>La <strong>barre de débogage</strong> de Symfony affiche le nombre de requêtes de chaque page. C'est le premier endroit à regarder quand une page ralentit.</p>
 ${widget("nplus1")}
 ` },
-      { id: "mapentity", title: "Charger une entité avec sa jointure", html: h`
-<p>Pour <code>show</code> et <code>edit</code>, l'EntityValueResolver fait un simple <code>find()</code>. Avec <code>#[MapEntity(expr: …)]</code>, on choisit la méthode du dépôt à appeler :</p>
-${C("php", "src/Controller/AdvertisementController.php")`
-#[Route('/advertisement/{id}', name: 'app_advertisement_show', requirements: ['id' => '\d+'], methods: ['GET'])]
+      { id: "join", title: "La solution : charger la relation dans la même requête", html: h`
+${C("php", "AdvertisementRepository")`
+return $this->createQueryBuilder('a')
+    ->leftJoin('a.category', 'c')
+    ->addSelect('c')                 // ← indispensable
+    ->orderBy('a.createdAt', 'DESC')
+    ->getQuery();
+`}
+<p>La jointure seule permet de <strong>filtrer</strong> ou de <strong>trier</strong> sur la catégorie, mais Doctrine continue de créer des proxies. C'est <code>addSelect('c')</code> qui demande d'<strong>hydrater</strong> les catégories, c'est-à-dire de construire les vrais objets avec les colonnes déjà reçues. On parle de <em>fetch join</em> : 1 requête au lieu de 1 + N.</p>
+<p><strong>DQL et QueryBuilder.</strong> On écrit des requêtes en <strong>DQL</strong>, qui ressemble à du SQL mais parle d'entités et de propriétés (<code>a.category</code>) plutôt que de tables et de colonnes. Doctrine le traduit en SQL pour le moteur utilisé, PostgreSQL ou SQLite.</p>
+` },
+      { id: "pagination", title: "Paginer en SQL, pas en PHP", html: h`
+<p>Charger 500 annonces puis en afficher 15 gaspille de la mémoire et du temps. La pagination doit se faire <strong>dans la base</strong> :</p>
+${C("text")`
+SELECT ... LIMIT 15 OFFSET 30;     -- les 15 lignes de la page 3
+SELECT COUNT(*) FROM advertisement; -- pour savoir combien de pages afficher
+`}
+<p>C'est pourquoi on donne à <strong>KnpPaginator</strong> une <code>Query</code> (méthode <code>query…()</code> du repository) et pas un tableau de résultats. Avec une requête, il ajoute lui-même <code>LIMIT</code>/<code>OFFSET</code> et le <code>COUNT</code>. Avec un tableau, tout est déjà chargé et la pagination ne fait que masquer le problème.</p>
+${note("info", "Limite de LIMIT/OFFSET", h`<p>Avec <code>OFFSET 100000</code>, la base lit puis jette 100 000 lignes : les pages lointaines deviennent lentes. Les très grands sites paginent par <em>curseur</em> (« les 15 annonces après l'id 4521 »). Pour quelques milliers de lignes, <code>OFFSET</code> reste parfait.</p>`)}
+<p>Une jointure vers une relation <strong>multiple</strong> (OneToMany) multiplie les lignes : <code>LIMIT 15</code> compterait alors des lignes SQL et non des annonces. KnpPaginator détecte ce cas et fait une requête en deux temps pour paginer correctement.</p>
+` },
+      { id: "mapping", title: "Lire l'URL proprement : MapQueryParameter et MapEntity", html: h`
+${C("php")`
+public function index(#[MapQueryParameter] int $page = 1): Response
+
+#[Route('/advertisement/{id}')]
 public function show(
-    #[MapEntity(expr: 'repository.findWithCategory(id)')]
-    Advertisement $advertisement,
-): Response {
-    return $this->render('advertisement/show.html.twig', ['advertisement' => $advertisement]);
-}
+    #[MapEntity(expr: 'repository.findWithCategory(id)')] Advertisement $advertisement
+): Response
 `}
-${C("php", "src/Repository/AdvertisementRepository.php")`
-public function findWithCategory(int $id): ?Advertisement
-{
-    return $this->createQueryBuilder('a')
-        ->innerJoin('a.category', 'c')
-        ->addSelect('c')
-        ->where('a.id = :id')
-        ->setParameter('id', $id)
-        ->getQuery()
-        ->getOneOrNullResult();
-}
-`}
-<p>Si la méthode renvoie <code>null</code>, Symfony répond toujours 404. Les catégories se paginent de la même façon.</p>
+<ul>
+  <li><code>#[MapQueryParameter]</code> lit <code>?page=3</code>, le convertit en <code>int</code> et applique la valeur par défaut. <code>?page=abc</code> donne une erreur 404 au lieu d'un comportement imprévisible.</li>
+  <li><code>#[MapEntity(expr: …)]</code> remplace le <code>find()</code> automatique par une méthode du repository. La page de détail charge ainsi l'annonce <strong>et</strong> sa catégorie en une requête, tout en gardant le 404 automatique.</li>
+</ul>
 ` }
     ],
-    todo: ["Constater le N+1 dans la barre de débogage", "Écrire <code>findAllOrderedByDateWithCategory()</code> (jointure + <code>addSelect</code>)", "Installer KnpPaginator, thème <code>bootstrap_v5</code>, vider le cache", "Lire la page avec <code>#[MapQueryParameter]</code>", "Paginer une <code>Query</code> (méthode <code>query…</code>), 15 par page", "Paginer les catégories", "Utiliser <code>#[MapEntity(expr: …)]</code> pour <code>show</code> et <code>edit</code>"],
     retenir: [
-      "N+1 : 1 requête pour la liste, puis une par relation chargée à la demande.",
-      "Remède : jointure <strong>et</strong> <code>addSelect()</code> pour hydrater la relation.",
-      "On pagine une <code>Query</code> : <code>LIMIT/OFFSET</code> en SQL + un <code>COUNT</code>.",
-      "<code>#[MapQueryParameter] int $page = 1</code> lit et type le paramètre d'URL.",
-      "<code>#[MapEntity(expr: 'repository.methode(id)')]</code> choisit comment charger l'entité de la route."
+      "N+1 : 1 requête pour la liste + 1 par relation lue en boucle ; on le repère dans la barre de débogage.",
+      "<code>leftJoin()</code> + <code>addSelect()</code> = fetch join : la relation arrive dans la même requête.",
+      "DQL parle d'entités et de propriétés ; Doctrine le traduit en SQL.",
+      "On pagine une <code>Query</code> : <code>LIMIT</code>/<code>OFFSET</code> + <code>COUNT</code> en SQL, jamais un tableau en PHP.",
+      "<code>#[MapQueryParameter]</code> type les paramètres d'URL ; <code>#[MapEntity(expr: …)]</code> choisit la requête de chargement."
     ]
   });
 })();

@@ -78,7 +78,7 @@
           <div class="hero-copy">
             <span class="eyebrow">Programmation Web · S5 · Symfony 7.4</span>
             <h1>Révise <code>Symfony For Sale</code> en le <em>faisant tourner.</em></h1>
-            <p class="lede">Tout le TP de M. Cutrona en ${CHAPTERS.length} leçons : du <code>symfony new</code> jusqu'au workflow des annonces. Chaque notion se manipule dans un simulateur, puis se vérifie au quiz.</p>
+            <p class="lede">Le cours qui explique le TP de M. Cutrona en ${CHAPTERS.length} leçons : <strong>pourquoi</strong> chaque outil est utilisé, à quoi il sert et comment il fonctionne à l'intérieur, de Composer jusqu'au workflow des annonces. Chaque notion se manipule dans un simulateur, puis se vérifie au quiz.</p>
             <div class="hero-meta">
               <div class="metric"><b>${CHAPTERS.length}</b><span>leçons</span></div>
               <div class="metric"><b>${QUESTIONS.length}</b><span>questions</span></div>
@@ -149,7 +149,7 @@
     const read = readSet();
     main.innerHTML = `<div class="container">
       <div class="chapter-head"><div class="kicker">Cours</div><h1>Les ${CHAPTERS.length} leçons du TP</h1>
-      <p class="lead">Chaque chapitre suit une partie du sujet : explications, code commenté, pièges, travail à réaliser, l'essentiel à retenir et un simulateur quand c'est utile.</p></div>
+      <p class="lead">Chaque chapitre suit une partie du TP, mais n'en donne pas les réponses : il part d'une question (« pourquoi cet outil ? »), explique le problème résolu, le fonctionnement interne, les choix faits et les pièges, puis l'essentiel à retenir. Un simulateur accompagne les notions qui se manipulent.</p></div>
       <div class="tbl"><table><thead><tr><th>N°</th><th>Chapitre</th><th>Contenu</th><th>Quiz</th><th>Lu</th></tr></thead><tbody>
       ${CHAPTERS.map((c, i) => `<tr><td><b style="font-family:var(--mono)">${String(i + 1).padStart(2, "0")}</b></td><td><a href="#/cours/${c.id}"><b>${esc(c.title)}</b></a><br><span style="color:var(--muted);font-size:14px">${esc(c.short)}</span></td><td>${c.sections.length} sections${hasWidget(c) ? " · simulateur" : ""}${c.id === "categories" ? " · schéma 3D" : ""}</td><td>${Quiz.count(c.id)} q. · ${Math.round(Quiz.mastery(c.id) * 100)} %</td><td>${read.has(c.id) ? `<span style="color:var(--good)">${icon("check")}<span class="sr">lu</span></span>` : `<span style="color:var(--muted)">–</span>`}</td></tr>`).join("")}
       </tbody></table></div>
@@ -175,6 +175,7 @@
             <div class="crumbs"><a href="#/cours">Cours</a><span aria-hidden="true">/</span><span>Leçon ${i + 1}</span></div>
             <h1>${esc(c.title)}</h1>
             <p class="lead">${c.lead}</p>
+            ${c.question ? `<p class="ch-question"><span>La question du chapitre</span>${c.question}</p>` : ""}
             <div class="meta"><span class="pill">${icon(c.icon)}${c.sections.length} sections</span><span class="pill">${Quiz.count(c.id)} questions</span>${hasWidget(c) ? `<span class="pill acc">${icon("beaker")}simulateur intégré</span>` : ""}</div>
           </header>
           <div class="prose">

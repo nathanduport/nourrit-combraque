@@ -1,5 +1,5 @@
 /* =========================================================
-   Cours — partie 2 : tests, CI, interface, sécurité, avancé
+   Cours — partie 2 : fiabilité, sécurité et fonctionnalités avancées
    ========================================================= */
 (function () {
   const { C, note, table, widget } = Kit;
@@ -8,1104 +8,490 @@
 
   /* ------------------------------------------------------- 10 */
   CH.push({
-    id: "tests", icon: "beaker", title: "Tests avec Codeception", short: "suite Application, Cest, groupes",
-    lead: "Des tests fonctionnels qui naviguent dans l'application comme un utilisateur, sur une base SQLite jetable.",
+    id: "tests", icon: "beaker", title: "Tests automatisés avec Codeception", short: "pyramide des tests, tests fonctionnels, base isolée, Cest",
+    lead: "Pourquoi écrire du code qui teste le code, quels types de tests existent, et comment un test fonctionnel simule un vrai utilisateur.",
+    question: "À quoi servent des tests si l'application marche déjà quand on clique dessus ?",
     sections: [
-      { id: "install", title: "Installer et initialiser", html: h`
-${C("bash")`
-composer require --dev codeception/codeception codeception/module-asserts \
-    codeception/module-symfony codeception/module-doctrine --no-interaction
-php vendor/bin/codecept bootstrap --namespace=App\\Tests --empty
-`}
-<p><code>--empty</code> crée la configuration sans suites d'exemple ; on écrit la nôtre. Le double antislash protège l'antislash du namespace dans le shell.</p>
-${C("yaml", "codeception.yml")`
-namespace: App\Tests
-support_namespace: Support
-paths:
-    tests: tests
-    output: tests/_output
-    data: tests/Support/Data
-    support: tests/Support
-    envs: tests/_envs
-actor_suffix: Tester
-params:
-    - .env
-    - .env.test
-`}
-${C("env", ".env.test")`
-DATABASE_URL="sqlite:///%kernel.project_dir%/var/data_test.db"
-`}
-<p>Les tests utilisent <strong>SQLite</strong> : un simple fichier, pas besoin de Docker, rapide à recréer. Les fichiers générés dans <code>tests/Support/_generated</code> sont exclus de PHP CS Fixer et de PHPStan.</p>
+      { id: "pourquoi", title: "Le vrai rôle des tests : la non-régression", html: h`
+<p>Tester à la main, c'est cliquer sur chaque page après chaque modification. Au chapitre 17, il y a des dizaines de pages, de rôles et d'états : personne ne refait tout à chaque commit. Résultat : une modification du chapitre 16 peut casser le chapitre 7 sans que personne ne s'en aperçoive.</p>
+<p>Un test automatisé <strong>fige un comportement attendu</strong>. Il ne prouve pas que le code est juste ; il signale dès qu'un comportement qui marchait <strong>cesse</strong> de marcher. C'est un filet de sécurité qui permet de modifier le code sans peur.</p>
 ` },
-      { id: "suite", title: "La suite Application", html: h`
-${C("yaml", "tests/Application.suite.yml")`
-actor: ApplicationTester
-suite_namespace: App\Tests\Application
-modules:
-    enabled:
-        - Asserts
-        - Symfony:
-            app_path: 'src'
-            environment: 'test'
-        - Doctrine:
-            depends: Symfony
-            cleanup: true
-        - App\Tests\Support\Helper\EntityManagerReset
-`}
-${table(["Module", "Apporte"], [
-  ["Asserts", "<code>assertEquals()</code>, <code>assertCount()</code>…"],
-  ["Symfony", "navigateur interne : <code>amOnPage()</code>, <code>click()</code>, <code>fillField()</code>, <code>see()</code>, <code>amLoggedInAs()</code>, <code>seeEmailIsSent()</code>…"],
-  ["Doctrine", "<code>seeInRepository()</code>, <code>grabEntityFromRepository()</code> ; <code>cleanup: true</code> enveloppe chaque test dans une transaction annulée à la fin"],
-  ["EntityManagerReset", "module maison : remet à zéro le gestionnaire d'entités pour que chaque test lise des données fraîches"]
+      { id: "pyramide", title: "La pyramide des tests", html: h`
+${table(["Type", "Ce qu'il teste", "Vitesse", "Dans le TP"], [
+  ["Unitaire", "une classe isolée, sans base ni HTTP", "millisecondes", "peu utilisé"],
+  ["Fonctionnel", "une requête traverse toute l'application (routeur, contrôleur, base, Twig)", "rapide", "<strong>la suite Application</strong>"],
+  ["Acceptation (navigateur)", "un vrai navigateur, avec JavaScript", "lent", "non"]
 ])}
-${C("json", "composer.json")`
-"test:codeception": [
-    "codecept clean",
-    "@php bin/console doctrine:database:drop --force --if-exists --env=test",
-    "@php bin/console doctrine:database:create --env=test",
-    "@php bin/console doctrine:schema:create --env=test",
-    "codecept run"
-]
-`}
-<p>En test on utilise <code>schema:create</code> (le schéma directement depuis les entités) : les migrations sont écrites pour PostgreSQL, pas pour SQLite. Lancement : <code>composer test:codeception</code> ou, en abrégé, <code>composer test:co</code>.</p>
+<p>Plus on monte, plus le test est réaliste mais lent et fragile. On écrit donc beaucoup de tests rapides et peu de tests lents. Le TP privilégie les tests <strong>fonctionnels</strong> : ils vérifient ce que voit l'utilisateur (« la page affiche 15 annonces », « le bouton Modifier est absent ») sans le coût d'un navigateur réel.</p>
+<p>Le module <strong>Symfony</strong> de Codeception joue le rôle d'un navigateur <strong>interne</strong> : il fabrique une <code>Request</code>, la passe directement au <code>Kernel</code> et analyse la <code>Response</code>. Aucun serveur web, aucun réseau. C'est possible grâce aux objets Request/Response du chapitre 1. Ce navigateur n'exécute pas de JavaScript.</p>
 ` },
-      { id: "cest", title: "Écrire un Cest", html: h`
+      { id: "isolation", title: "Une base de test isolée et remise à zéro", html: h`
+<p>Un test ne doit dépendre ni de l'ordre d'exécution ni des tests précédents. Sinon un test qui échoue « au hasard » devient impossible à diagnostiquer.</p>
+<ul>
+  <li><strong>Base séparée</strong> : <code>APP_ENV=test</code> utilise sa propre base (SQLite dans le TP). Les tests ne détruisent jamais tes données de développement.</li>
+  <li><strong>Schéma recréé</strong> à chaque lancement (<code>doctrine:schema:create</code>) : on part toujours d'un état connu.</li>
+  <li><strong>Annulation après chaque test</strong> : avec <code>cleanup: true</code>, le module Doctrine ouvre une transaction au début du test et l'annule à la fin. Ce que le test a écrit disparaît, et le suivant repart d'une base propre.</li>
+</ul>
+${note("info", "Pourquoi SQLite en test et PostgreSQL en dev", h`<p>SQLite est un simple fichier, sans serveur : il se crée en un instant et marche aussi sur la machine de CI sans Docker. En contrepartie, il diffère parfois de PostgreSQL (fonctions, sensibilité à la casse). D'où l'usage de <code>LOWER()</code> dans la recherche du chapitre 12 : ce code fonctionne pareil sur les deux moteurs.</p>`)}
+` },
+      { id: "cest", title: "Anatomie d'un Cest", html: h`
 ${C("php", "tests/Application/Advertisement/ListCest.php")`
-namespace App\Tests\Application\Advertisement;
-
-use App\Factory\AdvertisementFactory;
-use App\Tests\Support\ApplicationTester;
-
 class ListCest
 {
-    public function emptyList(ApplicationTester $I): void
+    public function listShowsFifteenAdvertisements(ApplicationTester $I): void
     {
-        $I->amOnPage('/advertisement');
-        $I->seeResponseCodeIsSuccessful();
-        $I->see('Annonces', 'h1');
-        $I->see('Aucune annonce');
-    }
-
-    public function listIsPaginated(ApplicationTester $I): void
-    {
-        AdvertisementFactory::createMany(20);
-
-        $I->amOnPage('/advertisement');
+        AdvertisementFactory::createMany(20);     // Arrange : préparer les données
+        $I->amOnPage('/advertisement');            // Act : agir
+        $I->seeResponseCodeIsSuccessful();         // Assert : vérifier
         $I->seeNumberOfElements('.list-group-item', 15);
-        $I->click('2', '.pagination');
-        $I->seeNumberOfElements('.list-group-item', 5);
     }
 }
 `}
-<p>Chaque méthode publique est un test ; <code>$I</code> est l'acteur (« Je vais sur la page, je vois… »). Pour que les libellés de pagination soient en français, on règle la locale par défaut (<code>default_locale: fr</code>) et la traduction.</p>
-${C("php", "tests/Application/Advertisement/CRUDCest.php (extrait)")`
-public function showDisplaysAdvertisement(ApplicationTester $I): void
-{
-    $advertisement = AdvertisementFactory::createOne(['title' => 'Vélo de course rouge']);
-
-    $I->amOnPage('/advertisement/'.$advertisement->getId());
-    $I->see('Vélo de course rouge', 'h1');
-    $I->seeInRepository(Advertisement::class, ['id' => $advertisement->_real()->getId()]);
-}
-`}
-` },
-      { id: "smoke", title: "Tests de disponibilité et groupes", html: h`
-<p>Un <em>smoke test</em> vérifie seulement que chaque page répond avec le bon code HTTP. Avec un fournisseur de données, un seul test couvre toutes les URL :</p>
-${C("php", "tests/Application/AvailabilityCest.php")`
-use Codeception\Attribute\DataProvider;
-use Codeception\Attribute\Group;
-use Codeception\Example;
-
-#[Group('available')]
-class AvailabilityCest
-{
-    #[DataProvider('urlProvider')]
-    public function pageIsAvailable(ApplicationTester $I, Example $example): void
-    {
-        $I->amOnPage($example['url']);
-        $I->seeResponseCodeIs($example['code']);
-    }
-
-    protected function urlProvider(): array
-    {
-        return [
-            ['url' => '/', 'code' => 200],               // après redirection
-            ['url' => '/advertisement', 'code' => 200],
-            ['url' => '/category', 'code' => 200],
-            ['url' => '/advertisement/new', 'code' => 200],
-        ];
-    }
-}
-`}
-${C("bash")`
-vendor/bin/codecept run -g available               # d'abord la disponibilité
-vendor/bin/codecept run --skip-group available     # puis le reste
-`}
-${note("tip", null, h`<p>Le fournisseur de données doit être <code>protected</code> : sinon Codeception le prendrait pour un test. Lancer le groupe <code>available</code> en premier donne un signal rapide : si une page plante, inutile d'attendre les tests détaillés.</p>`)}
+<ul>
+  <li>Chaque méthode publique est un test. <code>$I</code> est l'<strong>acteur</strong> : le test se lit comme un scénario (« je suis sur la page… je vois… »).</li>
+  <li>Structure <strong>Arrange / Act / Assert</strong> : préparer, agir, vérifier.</li>
+  <li>Chaque test crée <strong>ses propres données</strong> avec Foundry, sans dépendre des fixtures : ce qu'il vérifie est visible dans le test lui-même.</li>
+  <li><code>#[DataProvider]</code> lance le même test avec plusieurs jeux de données ; <code>#[Group]</code> permet de n'en lancer qu'une partie.</li>
+</ul>
+${note("tip", "Les tests de disponibilité", h`<p>Un test qui visite chaque URL et vérifie qu'elle ne renvoie pas d'erreur 500 coûte très peu et attrape énormément d'erreurs : gabarit cassé, variable manquante, route renommée. C'est souvent le premier test à écrire.</p>`)}
 ` }
     ],
-    todo: ["Installer Codeception et ses modules, <code>bootstrap --empty</code>", "Paramètres <code>.env</code>/<code>.env.test</code> et SQLite en test", "Exclure <code>tests/Support/_generated</code> des outils de qualité", "Script <code>test:codeception</code>", "Suite Application et module EntityManagerReset", "Cests : liste vide, pagination, CRUD, disponibilité par groupe"],
     retenir: [
-      "Base de test SQLite recréée par <code>schema:create</code> à chaque lancement.",
-      "Module Symfony = navigateur interne ; module Doctrine = assertions sur la base ; <code>cleanup: true</code> annule chaque test.",
-      "Un Cest : méthodes publiques = tests, <code>$I</code> = acteur.",
-      "<code>#[DataProvider]</code> + <code>Example</code> pour un test paramétré ; <code>#[Group]</code> pour lancer un sous-ensemble.",
-      "<code>_real()</code> récupère l'entité derrière le proxy Foundry."
+      "Un test fige un comportement : il détecte les régressions et permet de modifier sans peur.",
+      "Pyramide : beaucoup de tests rapides, peu de tests lents ; le TP utilise surtout des tests fonctionnels.",
+      "Le module Symfony envoie des <code>Request</code> au Kernel sans serveur ni JavaScript.",
+      "Base de test séparée, schéma recréé, transaction annulée après chaque test (<code>cleanup: true</code>).",
+      "Un Cest : méthodes publiques = tests, <code>$I</code> = acteur, Arrange / Act / Assert."
     ]
   });
 
   /* ------------------------------------------------------- 11 */
   CH.push({
-    id: "ci", icon: "rocket", title: "Intégration continue GitLab", short: "runner, .gitlab-ci.yml, artefacts",
-    lead: "Chaque push déclenche les vérifications sur une machine virtuelle qui t'appartient.",
+    id: "ci", icon: "rocket", title: "Intégration continue", short: "pipeline, runner, jobs, tags, artefacts",
+    lead: "Pourquoi faire tourner les tests sur un serveur à chaque push, et comment GitLab, le runner et le fichier .gitlab-ci.yml s'articulent.",
+    question: "Pourquoi relancer sur un serveur des tests qu'on peut lancer soi-même ?",
     sections: [
-      { id: "vm", title: "Préparer la machine virtuelle", html: h`
-<p>Le TP crée une VM <strong>Ubuntu Minimal 22.04</strong> sur OpenNebula (1024 Mo de mémoire, 10 Go de disque) qui hébergera le <em>runner</em> GitLab.</p>
-${C("bash", "sur la VM")`
-sudo sed -i "s/^127.0.1.1.*/127.0.1.1 $(hostname)/" /etc/hosts   # nom de la machine résolu
-sudo apt update && sudo apt install -y nano software-properties-common
-# démarrage plus rapide : ne pas attendre le réseau indéfiniment
-#   systemd-networkd-wait-online --timeout=5
-sudo add-apt-repository ppa:ondrej/php
-sudo apt install -y php8.4-cli php8.4-sqlite3 php8.4-curl php8.4-intl \
-    php8.4-mbstring php8.4-xml php8.4-zip
-`}
-<p>Pourquoi ces extensions ? <code>sqlite3</code> pour la base de test, <code>intl</code> et <code>mbstring</code> pour Symfony, <code>xml</code> et <code>zip</code> pour Composer, <code>curl</code> pour les téléchargements.</p>
+      { id: "principe", title: "Le principe de l'intégration continue", html: h`
+<p>Lancer les tests en local repose sur la bonne volonté de chacun : on oublie, on est pressé, on fait <code>--no-verify</code>. L'<strong>intégration continue</strong> (CI) les lance <strong>automatiquement</strong>, sur une machine neutre, à chaque <code>push</code>.</p>
+<ul>
+  <li><strong>Machine neutre</strong> : elle part d'un dépôt fraîchement cloné. Un fichier oublié dans le commit ou une dépendance absente du <code>composer.json</code> font échouer la CI alors que « ça marchait chez moi ».</li>
+  <li><strong>Visible par tous</strong> : chaque commit porte un statut vert ou rouge dans GitLab.</li>
+  <li><strong>Non contournable</strong> : contrairement aux hooks locaux.</li>
+</ul>
+<p>« Continue » signifie qu'on intègre <strong>souvent</strong> de petites modifications : un problème est détecté quelques minutes après son introduction, quand on sait encore ce qu'on vient de changer.</p>
 ` },
-      { id: "runner", title: "Installer et enregistrer le runner", html: h`
-${C("bash", "sur la VM")`
-# gitlab-runner depuis le dépôt officiel de GitLab, puis :
-sudo mv composer.phar /usr/local/bin/composer      # Composer accessible partout
-sudo gitlab-runner register                        # URL + jeton fournis par GitLab
-#   executor : shell
-#   tags     : php8.4, composer
-#   nom      : symfony-for-sale
-`}
-${table(["Réglage", "Pourquoi"], [
-  ["exécuteur <code>shell</code>", "les jobs tournent directement sur la VM, avec le PHP installé"],
-  ["tags <code>php8.4</code>, <code>composer</code>", "un job ne part que sur un runner qui possède <strong>tous</strong> ses tags"],
-  ["runners d'instance désactivés", "dans les paramètres CI/CD du projet : seul ton runner exécute tes jobs"]
+      { id: "runner", title: "GitLab, le runner et les tags", html: h`
+<p>GitLab <strong>orchestre</strong> mais n'exécute rien lui-même. Le travail est fait par un <strong>runner</strong> : un programme installé sur une machine (ta VM dans le TP) qui interroge GitLab, récupère les jobs, les exécute et renvoie le résultat.</p>
+${table(["Notion", "Définition"], [
+  ["Pipeline", "l'ensemble des jobs déclenchés par un push"],
+  ["Stage", "une étape ; les stages s'exécutent l'un après l'autre"],
+  ["Job", "une suite de commandes ; les jobs d'un même stage peuvent tourner en parallèle"],
+  ["Exécuteur <code>shell</code>", "le runner lance les commandes directement sur sa machine : PHP et Composer doivent y être installés"],
+  ["Tags", "étiquettes qui choisissent le runner ; un job ne va que sur un runner qui possède <strong>tous</strong> ses tags"]
 ])}
+<p>Les tags <code>php8.4</code> et <code>composer</code> décrivent ce que la machine sait faire. Le TP désactive les runners partagés de l'instance pour que les jobs tournent sur <strong>ta</strong> VM, avec le bon environnement.</p>
 ` },
-      { id: "yml", title: "Le fichier .gitlab-ci.yml", html: h`
-${C("yaml", ".gitlab-ci.yml")`
+      { id: "yml", title: "Lire un .gitlab-ci.yml", html: h`
+${C("yaml", ".gitlab-ci.yml (forme générale)")`
 test:
-  tags:
-    - php8.4
-    - composer
+  tags: [php8.4, composer]
   script:
-    - composer install --no-interaction --no-progress
-    - bin/console sass:build
-    - composer test
+    - composer install --no-interaction --no-progress   # personne pour répondre aux questions
+    - bin/console sass:build      # sinon la feuille de style compilée manque
+    - composer test               # le même script qu'en local
   artifacts:
     when: on_failure
-    paths:
-      - tests/_output/
-    exclude:
-      - tests/_output/.gitignore
+    paths: [tests/_output/]
 `}
 <ul>
-<li><code>composer test</code> : le même script qu'en local, donc la même exigence partout.</li>
-<li><code>sass:build</code> : les gabarits référencent la feuille compilée ; sans elle, les tests fonctionnels échouent.</li>
-<li><code>artifacts</code> : en cas d'échec, on récupère les captures HTML de Codeception pour comprendre.</li>
+  <li>Un job échoue dès qu'une commande renvoie un <strong>code de sortie</strong> différent de 0. Toute la CI repose sur cette convention Unix : 0 = succès.</li>
+  <li><strong>Les mêmes scripts Composer qu'en local</strong> (chapitre 3) : aucune divergence possible entre « mes tests » et « les tests de la CI ».</li>
+  <li><code>sass:build</code> : la CI part de zéro, rien de ce qui est généré chez toi n'existe. Tout ce qui se compile doit être compilé dans le job.</li>
+  <li><strong>Artefacts</strong> : des fichiers conservés après le job. En cas d'échec, <code>tests/_output/</code> contient la page HTML reçue par le test qui a échoué. Sans cela, on ne sait pas ce que le test a vu.</li>
 </ul>
 ${widget("pipeline")}
 ` }
     ],
-    todo: ["Créer la VM Ubuntu Minimal 22.04 (1024 Mo, 10 Go)", "Corriger <code>/etc/hosts</code>, installer nano et software-properties-common, timeout réseau à 5 s", "Installer PHP 8.4 (ppa ondrej) et ses extensions", "Installer gitlab-runner et Composer dans <code>/usr/local/bin</code>", "Enregistrer le runner shell avec les tags <code>php8.4</code> et <code>composer</code>", "Désactiver les runners d'instance", "Écrire <code>.gitlab-ci.yml</code> avec artefacts en cas d'échec et <code>sass:build</code>"],
     retenir: [
-      "Runner shell sur ta VM ; les tags du job doivent tous être présents sur le runner.",
-      "Le job exécute les mêmes scripts Composer qu'en local.",
-      "Artefacts <code>when: on_failure</code> sur <code>tests/_output/</code>.",
-      "<code>bin/console sass:build</code> avant les tests, sinon la feuille compilée manque."
+      "La CI lance les tests sur une machine neutre à chaque push : non contournable, visible par tous.",
+      "GitLab orchestre ; le runner exécute ; les tags choisissent le runner.",
+      "Un job échoue si une commande renvoie un code de sortie non nul.",
+      "La CI exécute les mêmes scripts Composer qu'en local et doit tout recompiler (<code>sass:build</code>).",
+      "Artefacts <code>when: on_failure</code> : garder de quoi comprendre un échec."
     ]
   });
 
   /* ------------------------------------------------------- 12 */
   CH.push({
-    id: "ui", icon: "palette", title: "Recherche et interface", short: "recherche, AssetMapper, Sass, thème",
-    lead: "Une barre de recherche utile, puis un thème Bootstrap compilé avec Sass et servi par AssetMapper.",
+    id: "ui", icon: "palette", title: "Recherche, assets et thème", short: "requêtes paramétrées, GET, AssetMapper, Sass",
+    lead: "Écrire une recherche sûre, comprendre comment le CSS et le JavaScript arrivent au navigateur, et pourquoi Sass pour personnaliser Bootstrap.",
+    question: "Pourquoi setParameter() plutôt que de coller le texte recherché dans la requête ?",
     sections: [
-      { id: "search", title: "La recherche", html: h`
-${C("php", "src/Repository/AdvertisementRepository.php")`
-public function queryAllOrderedByDateWithCategory(?string $search = null): Query
-{
-    $qb = $this->createQueryBuilder('a')
-        ->innerJoin('a.category', 'c')
-        ->addSelect('c')
-        ->orderBy('a.createdAt', 'DESC');
+      { id: "injection", title: "Recherche et injection SQL", html: h`
+${C("php")`
+// DANGEREUX : le texte saisi devient du code SQL
+->where("a.title LIKE '%" . $search . "%'")
 
-    if (null !== $search && '' !== trim($search)) {
-        $qb->andWhere('LOWER(a.title) LIKE :search OR LOWER(a.description) LIKE :search')
-            ->setParameter('search', '%'.mb_strtolower(trim($search)).'%');
-    }
-
-    return $qb->getQuery();
-}
+// CORRECT : requête paramétrée
+->where('LOWER(a.title) LIKE LOWER(:search)')
+->setParameter('search', '%' . $search . '%')
 `}
-${C("twig", "templates/base.html.twig (navbar)")`
-<form class="d-flex" role="search" action="{{ path('app_advertisement_index') }}" method="get">
-    <input class="form-control me-2" type="search" name="search"
-           value="{{ app.request.query.get('search') }}" placeholder="Rechercher" aria-label="Rechercher">
-    <button class="btn btn-outline-light" type="submit"><i class="bi bi-search"></i></button>
-</form>
-`}
+<p>Si l'utilisateur tape <code>' OR '1'='1</code>, la première version modifie la <strong>structure</strong> de la requête : c'est une <strong>injection SQL</strong>. Elle peut lire, modifier ou supprimer n'importe quelle donnée.</p>
+<p>Avec un paramètre, la requête et la valeur sont envoyées <strong>séparément</strong> à la base. La valeur ne peut jamais être interprétée comme du SQL, quoi qu'elle contienne. Règle absolue : <strong>jamais de concaténation</strong> de données utilisateur dans une requête.</p>
+<p><code>LOWER()</code> des deux côtés rend la recherche insensible à la casse, de la même façon sous PostgreSQL et sous SQLite.</p>
+` },
+      { id: "get", title: "Pourquoi le formulaire de recherche est en GET", html: h`
+<p>Une recherche <strong>lit</strong> sans rien modifier : c'est exactement le rôle de GET. Les critères apparaissent dans l'URL (<code>?search=vélo</code>), ce qui permet de :</p>
 <ul>
-<li>Recherche <strong>insensible à la casse</strong> : on passe les deux côtés en minuscules.</li>
-<li>Recherche vide : aucun filtre, on affiche tout.</li>
-<li>Formulaire en <strong>GET</strong> : l'URL se partage et la pagination conserve le paramètre.</li>
-<li>Le champ reprend la valeur saisie et le titre devient « Résultats pour … ». Un <code>SearchCest</code> vérifie tout cela.</li>
+  <li>partager ou mettre en favori un résultat de recherche ;</li>
+  <li>revenir en arrière avec le navigateur sans message « renvoyer le formulaire ? » ;</li>
+  <li>combiner recherche et pagination (<code>?search=vélo&amp;page=2</code>).</li>
 </ul>
-${note("warn", null, h`<p>Jamais de concaténation de la saisie dans le DQL : on passe par <code>setParameter()</code>, qui protège de l'injection SQL.</p>`)}
+<p>Le champ est prérempli avec <code>app.request.query.get('search')</code> : l'utilisateur voit ce qu'il a cherché. Twig échappe cette valeur à l'affichage, ce qui protège aussi contre le XSS.</p>
 ` },
-      { id: "assetmapper", title: "AssetMapper", html: h`
-<p>AssetMapper sert les fichiers de <code>assets/</code> sans étape de compilation JavaScript : les dépendances JS sont déclarées dans <code>importmap.php</code> et chargées par le navigateur via une <em>import map</em>.</p>
-${C("bash")`
-bin/console importmap:require bootstrap
-bin/console importmap:require bootstrap-icons/font/bootstrap-icons.min.css
-`}
-${C("js", "assets/app.js")`
-import 'bootstrap';
-import 'bootstrap-icons/font/bootstrap-icons.min.css';
-import './styles/app.scss';
-`}
+      { id: "assetmapper", title: "AssetMapper : servir CSS et JavaScript sans Node", html: h`
+<p>Les navigateurs modernes savent charger des modules JavaScript (<code>import</code>) directement. <strong>AssetMapper</strong> en profite : pas de <code>npm</code>, pas de bundler comme Webpack.</p>
+${table(["", "Webpack Encore", "AssetMapper (TP)"], [
+  ["Outil requis", "Node.js + npm", "PHP seulement"],
+  ["Étape de build JS", "obligatoire", "aucune"],
+  ["Dépendances JS", "<code>package.json</code>", "<code>importmap.php</code> (<code>importmap:require bootstrap</code>)"]
+])}
+<p>Un <strong>importmap</strong> dit au navigateur où trouver chaque module (« <code>bootstrap</code> se trouve à telle URL »).</p>
+<p>AssetMapper <strong>versionne</strong> aussi les fichiers : <code>app.css</code> devient <code>app-3f2a9c.css</code>, le suffixe étant calculé à partir du contenu. Le navigateur peut garder le fichier en cache indéfiniment ; dès que le contenu change, le nom change et le cache est contourné. C'est le même principe que le <code>?v=2</code> ajouté à la main sur un site statique.</p>
 ` },
-      { id: "sass", title: "Sass et thème Bootstrap", html: h`
-${C("bash")`
-composer require symfonycasts/sass-bundle twbs/bootstrap
-bin/console sass:build --watch
-`}
-${C("json", "composer.json")`
-"sass": [
-    "Composer\\Config::disableProcessTimeout",
-    "@php bin/console sass:build --watch"
-]
-`}
+      { id: "sass", title: "Sass : personnaliser Bootstrap à la source", html: h`
+<p>On pourrait réécrire les couleurs de Bootstrap en CSS par-dessus ses règles. Mais Bootstrap calcule des dizaines de valeurs dérivées à partir de quelques <strong>variables</strong> : boutons, bordures, survols, contrastes.</p>
+<p><strong>Sass</strong> est un langage qui se compile en CSS. Il permet de modifier ces variables <strong>avant</strong> que Bootstrap ne les utilise :</p>
 ${C("scss", "assets/styles/app.scss")`
-// couleurs du thème (palette générée sur huemint)
-$primary: #1f3a5f;
-$secondary: #4d6a6d;
-// $accent2: #…;   accents non utilisés, gardés en commentaire
-
+$primary: #1f3a5f;                 // 1. redéfinir les variables AVANT Bootstrap
 $badge-font-size: 1rem;
-$badge-font-weight: normal;
 
 @import '../../vendor/twbs/bootstrap/scss/functions';
-@import '../../vendor/twbs/bootstrap/scss/variables';
-@import '../../vendor/twbs/bootstrap/scss/variables-dark';
+@import '../../vendor/twbs/bootstrap/scss/variables';   // 2. $theme-colors existe maintenant
 
-$theme-colors: map-merge($theme-colors, ('accent1': #e07a5f));
+$theme-colors: map-merge($theme-colors, ('accent1': #e07a5f));   // 3. on l'enrichit
 
-@import '../../vendor/twbs/bootstrap/scss/bootstrap';
+@import '../../vendor/twbs/bootstrap/scss/bootstrap';   // 4. tout est généré avec nos valeurs
 `}
-<p>Ajouter <code>accent1</code> à la map <code>$theme-colors</code> génère toutes les classes : <code>text-accent1</code>, <code>bg-accent1</code>, <code>btn-accent1</code>, <code>text-bg-accent1</code>… On s'en sert pour la marque de la navbar.</p>
+<p><strong>Pourquoi cet ordre précis ?</strong> Bootstrap déclare ses variables avec <code>!default</code> : « utilise cette valeur seulement si la variable n'existe pas déjà ». Une variable définie <strong>avant</strong> l'import gagne donc. En revanche, <code>map-merge</code> a besoin que <code>$theme-colors</code> existe déjà : il faut l'appeler <strong>après</strong> l'import des variables, mais <strong>avant</strong> celui de Bootstrap complet, qui génère les classes.</p>
+<p>Une seule ligne change toute la cohérence visuelle, et la nouvelle couleur de thème donne automatiquement <code>.btn-accent1</code>, <code>.text-bg-accent1</code>… Comme le Sass doit être compilé, <code>sass:build</code> (ou <code>--watch</code> en développement) est nécessaire partout, y compris en CI.</p>
 ${widget("theme")}
-<p>Liste « zébrée » : une ligne sur deux reçoit une couleur douce <code>bg-primary-subtle</code>, avec <code>loop.index is odd</code> en Twig. Mode sombre facultatif : <code>data-bs-theme="dark"</code> sur <code>&lt;html&gt;</code>.</p>
 ` }
     ],
-    todo: ["Recherche dans la navbar, insensible à la casse, ignorée si vide", "Reprendre la valeur saisie et adapter le titre et le h1", "SearchCest et HomeCest", "Passer à AssetMapper (bootstrap, bootstrap-icons)", "SassBundle, script <code>sass</code> avec <code>--watch</code>", "Thème Bootstrap via la map, couleur <code>accent1</code> pour la marque", "Liste zébrée et badges à 1rem non gras"],
     retenir: [
-      "Recherche : <code>LOWER(…) LIKE :search</code> + <code>setParameter()</code> ; rien si vide.",
-      "Formulaire de recherche en GET ; valeur reprise avec <code>app.request.query.get('search')</code>.",
-      "AssetMapper : <code>importmap:require</code>, pas de bundler JavaScript.",
-      "Sass : variables avant l'import de Bootstrap ; <code>map-merge($theme-colors, …)</code> ajoute une couleur de thème.",
-      "<code>sass:build</code> doit tourner en CI comme en local."
+      "Requête paramétrée (<code>setParameter()</code>) : la valeur n'est jamais interprétée comme du SQL.",
+      "Recherche en GET : URL partageable, retour arrière sans renvoi, combinable avec la pagination.",
+      "AssetMapper : modules JS natifs + importmap, sans Node ni bundler ; fichiers versionnés par leur contenu.",
+      "Sass : variables redéfinies avant l'import (<code>!default</code>), <code>map-merge</code> après les variables ; compilé partout, CI comprise."
     ]
   });
 
   /* ------------------------------------------------------- 13 */
   CH.push({
-    id: "securite", icon: "lock", title: "Sécurité : utilisateurs et droits", short: "User, connexion, Blameable, Voter",
-    lead: "Des comptes, un formulaire de connexion, des annonces qui appartiennent à quelqu'un et des droits vérifiés au bon endroit.",
+    id: "securite", icon: "lock", title: "Sécurité : authentification et autorisation", short: "hachage, pare-feu, rôles, IsGranted, Voters, Blameable",
+    lead: "Distinguer « qui es-tu ? » de « as-tu le droit ? », comprendre le stockage des mots de passe et pourquoi les règles fines vont dans un Voter.",
+    question: "Pourquoi un Voter plutôt qu'un simple if dans le contrôleur ?",
     sections: [
-      { id: "user", title: "L'entité User", html: h`
-${C("bash")`
-bin/console make:user User          # e-mail comme identifiant, mot de passe haché
-bin/console make:entity User        # firstname string(100), lastname string(150)
-`}
-${C("php", "src/Entity/User.php (extrait)")`
-#[ORM\Entity(repositoryClass: UserRepository::class)]
-#[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
-#[UniqueEntity(fields: ['email'], message: 'Un compte existe déjà avec cette adresse.')]
-class User implements UserInterface, PasswordAuthenticatedUserInterface
-{
-    #[ORM\Column(length: 180)]
-    #[Assert\NotBlank]
-    #[Assert\Email]
-    private ?string $email = null;
-
-    /** @var list<string> */
-    #[ORM\Column]
-    private array $roles = [];
-
-    #[ORM\Column]
-    private ?string $password = null;    // toujours haché
-
-    #[ORM\Column(length: 100)]
-    #[Assert\NotBlank]
-    #[Assert\Length(max: 100)]
-    private ?string $firstname = null;
-
-    #[ORM\Column(length: 150)]
-    #[Assert\NotBlank]
-    #[Assert\Length(max: 150)]
-    private ?string $lastname = null;
-}
-`}
-${C("yaml", "config/packages/security.yaml (fin)")`
-when@test: &low_cost_hashing
-    security:
-        password_hashers:
-            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
-                algorithm: auto
-                cost: 4
-                time_cost: 3
-                memory_cost: 10
-
-when@dev: *low_cost_hashing
-`}
-<p>L'<strong>ancre YAML</strong> <code>&amp;low_cost_hashing</code> nomme un bloc, l'<strong>alias</strong> <code>*low_cost_hashing</code> le réutilise. Hacher volontairement lentement protège en production ; en dev et en test, un coût minimal accélère fixtures et tests.</p>
+      { id: "authn", title: "Authentification ≠ autorisation", html: h`
+${table(["", "Authentification", "Autorisation"], [
+  ["Question", "<strong>qui</strong> es-tu ?", "as-tu le <strong>droit</strong> ?"],
+  ["Échec", "401 → redirection vers la connexion", "403 Accès refusé"],
+  ["Dans Symfony", "pare-feu (<code>firewall</code>), formulaire de connexion", "rôles, <code>access_control</code>, <code>IsGranted</code>, Voters"]
+])}
+<p>Le <strong>pare-feu</strong> s'exécute au début de chaque requête. Il retrouve l'utilisateur, en général grâce à la <strong>session</strong> : après la connexion, le serveur stocke l'identifiant de l'utilisateur et le navigateur garde un cookie de session. HTTP est sans état ; la session recrée la notion d'« utilisateur connecté » d'une requête à l'autre.</p>
 ` },
-      { id: "story", title: "Des utilisateurs de test connus", html: h`
-${C("php", "src/Factory/UserFactory.php (extrait)")`
-public function __construct(private readonly UserPasswordHasherInterface $passwordHasher)
-{
-    parent::__construct();
-}
-
-protected function defaults(): array|callable
-{
-    return [
-        'email' => self::faker()->unique()->safeEmail(),
-        'firstname' => self::faker()->firstName(),
-        'lastname' => self::faker()->lastName(),
-        'password' => 'test',
-        'roles' => [],
-    ];
-}
-
-protected function initialize(): static
-{
-    return $this->afterInstantiate(function (User $user): void {
-        $user->setPassword($this->passwordHasher->hashPassword($user, $user->getPassword()));
-    });
-}
-`}
-${C("php", "src/Story/UserStory.php")`
-public function build(): void
-{
-    UserFactory::createOne(['email' => 'admin@example.com', 'roles' => ['ROLE_ADMIN']]);
-    UserFactory::createOne(['email' => 'admin2@example.com', 'roles' => ['ROLE_ADMIN']]);
-    UserFactory::createOne(['email' => 'user@example.com']);
-    UserFactory::createOne(['email' => 'user2@example.com']);
-    $this->addToPool('users', UserFactory::createMany(10));
-}
-`}
-<p>Tous ont le mot de passe <code>test</code> : des comptes prévisibles pour tester à la main et dans Codeception.</p>
+      { id: "hash", title: "Les mots de passe : hacher, jamais chiffrer", html: h`
+<p>On ne stocke <strong>jamais</strong> un mot de passe, même chiffré : un mot de passe chiffré peut être déchiffré par quiconque vole la clé. On stocke une <strong>empreinte</strong> (<em>hash</em>), calculée par une fonction à sens unique. À la connexion, on recalcule l'empreinte du mot de passe saisi et on compare.</p>
+<ul>
+  <li><strong>Sel</strong> : une valeur aléatoire ajoutée à chaque mot de passe avant le hachage. Deux utilisateurs avec le même mot de passe ont des empreintes différentes, et les tables d'empreintes précalculées deviennent inutiles.</li>
+  <li><strong>Lenteur volontaire</strong> : bcrypt et argon2 sont conçus pour être lents (quelques dizaines de millisecondes). C'est imperceptible pour une connexion, mais cela rend un essai de milliards de mots de passe beaucoup trop long. MD5 et SHA-1, très rapides, sont donc à proscrire.</li>
+  <li><code>algorithm: auto</code> laisse Symfony choisir le meilleur algorithme disponible et faire évoluer les anciennes empreintes.</li>
+</ul>
+${note("info", "Pourquoi un hachage rapide en dev et en test", h`<p>Les fixtures créent des dizaines d'utilisateurs, les tests en créent à chaque méthode. Avec un algorithme lent, le jeu de tests prendrait plusieurs minutes. Le TP règle donc un coût minimal hors production. L'<strong>ancre YAML</strong> (<code>&amp;nom</code> puis <code>*nom</code>) évite de recopier le même bloc de configuration pour <code>dev</code> et <code>test</code>.</p>`)}
 ` },
-      { id: "login", title: "Connexion et déconnexion", html: h`
-${C("bash")`
-bin/console make:security:form-login
-`}
-${C("yaml", "config/packages/security.yaml")`
-security:
-    providers:
-        app_user_provider:
-            entity:
-                class: App\Entity\User
-                property: email
-    firewalls:
-        main:
-            lazy: true
-            provider: app_user_provider
-            form_login:
-                login_path: app_login
-                check_path: app_login
-                enable_csrf: true
-            logout:
-                path: app_logout
-`}
-${C("twig", "templates/base.html.twig (navbar)")`
-{% if app.user %}
-    <span class="navbar-text">{{ app.user.firstname }}</span>
-    <a class="nav-link" href="{{ path('app_logout') }}">Déconnexion</a>
-{% else %}
-    <a class="nav-link" href="{{ path('app_login') }}">Connexion</a>
-{% endif %}
-`}
-${C("php", "tests/Application/AuthenticationCest.php (extrait)")`
-public function userCanLogIn(ApplicationTester $I): void
-{
-    UserFactory::createOne(['email' => 'user@example.com', 'firstname' => 'Camille']);
-
-    $I->amOnPage('/login');
-    $I->fillField('Adresse e-mail', 'user@example.com');
-    $I->fillField('Mot de passe', 'test');
-    $I->click('Se connecter');
-    $I->see('Camille', 'nav');
-}
-`}
+      { id: "roles", title: "Rôles, IsGranted et is_granted()", html: h`
+<p>Un <strong>rôle</strong> est un droit global : <code>ROLE_USER</code>, <code>ROLE_ADMIN</code>. <code>getRoles()</code> ajoute toujours <code>ROLE_USER</code>, si bien que tout utilisateur connecté l'a. La <strong>hiérarchie</strong> (<code>ROLE_ADMIN: ROLE_USER</code>) évite d'attribuer chaque rôle à la main.</p>
+<p>Il faut protéger <strong>deux endroits</strong>, qui ont deux rôles différents :</p>
+${table(["Où", "Outil", "Rôle"], [
+  ["Contrôleur", "<code>#[IsGranted('ROLE_USER')]</code>", "<strong>sécurité</strong> : bloque l'accès même par URL tapée à la main"],
+  ["Gabarit", "<code>{% if is_granted('ROLE_USER') %}</code>", "<strong>ergonomie</strong> : ne pas montrer un bouton inutilisable"]
+])}
+${note("warn", null, h`<p>Masquer un bouton n'est <strong>pas</strong> une protection : l'URL reste accessible. Inversement, protéger l'action sans masquer le bouton mène l'utilisateur vers une page d'erreur 403. Il faut les deux.</p>`)}
 ` },
-      { id: "authz", title: "Autorisations et propriétaire", html: h`
-${C("php", "src/Controller/AdvertisementController.php")`
-#[Route('/advertisement/new', name: 'app_advertisement_new', methods: ['GET', 'POST'])]
-#[IsGranted('IS_AUTHENTICATED')]
-public function new(Request $request, EntityManagerInterface $entityManager): Response
-`}
-${C("twig")`
-{% if is_granted('IS_AUTHENTICATED') %}
-    <a class="btn btn-primary" href="{{ path('app_advertisement_new') }}">Nouvelle annonce</a>
-{% endif %}
-`}
-<p>Masquer un bouton n'est pas une protection : l'URL reste accessible. Il faut <strong>les deux</strong> : <code>#[IsGranted]</code> sur l'action, <code>is_granted()</code> dans le gabarit.</p>
-${C("php", "src/Entity/Advertisement.php")`
-#[ORM\ManyToOne]
-#[ORM\JoinColumn(nullable: false)]
-#[Gedmo\Blameable(on: 'create')]
-private ?User $owner = null;
-`}
-<p><strong>Blameable</strong> (activé dans <code>stof_doctrine_extensions.yaml</code> avec <code>blameable: true</code>) remplit <code>owner</code> avec l'utilisateur connecté à la création. Dans les fixtures, personne n'est connecté : on fixe le propriétaire nous-mêmes (500 annonces réparties sur les 10 utilisateurs aléatoires, 20 pour <code>user@example.com</code>). Le prénom du propriétaire s'affiche dans un badge <code>text-bg-accent1</code> qui mène à ses annonces ; le menu « Mes annonces » mène aux siennes.</p>
-` },
-      { id: "voter", title: "Le Voter", html: h`
-<p>Seul le propriétaire peut modifier ou supprimer son annonce. Cette règle métier dépend <strong>de l'objet</strong> : un rôle ne suffit pas, on écrit un <strong>Voter</strong>.</p>
-${C("bash")`
-bin/console make:voter AdvertisementVoter
-`}
+      { id: "voter", title: "Les Voters : des règles qui dépendent de l'objet", html: h`
+<p>« Seul l'auteur peut modifier son annonce » ne peut pas s'exprimer avec un rôle : la réponse dépend de <strong>l'annonce</strong>. On pourrait écrire un <code>if</code> dans le contrôleur, mais la même règle doit aussi être vérifiée dans le gabarit (afficher le bouton), dans l'action de suppression, et plus tard dans le workflow.</p>
+<p>Un <strong>Voter</strong> centralise la règle :</p>
 ${C("php", "src/Security/Voter/AdvertisementVoter.php")`
-final class AdvertisementVoter extends Voter
+protected function supports(string $attribute, mixed $subject): bool
 {
-    public const EDIT = 'ADVERTISEMENT_EDIT';
-    public const DELETE = 'ADVERTISEMENT_DELETE';
+    return in_array($attribute, [self::EDIT, self::DELETE])
+        && $subject instanceof Advertisement;        // « est-ce une question pour moi ? »
+}
 
-    protected function supports(string $attribute, mixed $subject): bool
-    {
-        return in_array($attribute, [self::EDIT, self::DELETE], true)
-            && $subject instanceof Advertisement;
-    }
-
-    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
-    {
-        $user = $token->getUser();
-        if (!$user instanceof User) {
-            return false;                       // visiteur anonyme
-        }
-
-        /** @var Advertisement $subject */
-        return match ($attribute) {
-            self::EDIT, self::DELETE => $subject->getOwner() === $user,
-            default => false,
-        };
-    }
+protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
+{
+    $user = $token->getUser();
+    return $user instanceof User && $subject->getOwner() === $user;  // la réponse
 }
 `}
-${C("php", "utilisation dans le contrôleur")`
-#[Route('/advertisement/{id}/edit', name: 'app_advertisement_edit', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
-#[IsGranted(AdvertisementVoter::EDIT, 'advertisement')]
-public function edit(Request $request, Advertisement $advertisement, EntityManagerInterface $entityManager): Response
-`}
-${C("twig", "dans le gabarit")`
-{% if is_granted('ADVERTISEMENT_EDIT', advertisement) %}
-    <a href="{{ path('app_advertisement_edit', {id: advertisement.id}) }}">Modifier</a>
-{% endif %}
-`}
+<p>Partout ailleurs, on pose la même question : <code>#[IsGranted('EDIT', 'advertisement')]</code> dans le contrôleur, <code>is_granted('EDIT', advertisement)</code> dans Twig. Changer la règle (« les admins peuvent aussi modifier ») ne touche qu'un fichier. Le voter se teste aussi isolément.</p>
+<p>Symfony interroge tous les voters ; ceux qui ne sont pas concernés s'abstiennent (<code>supports()</code> renvoie <code>false</code>).</p>
 ${widget("voter")}
-${note("exam", null, h`<p><code>supports()</code> dit si le voter est concerné (sinon il s'abstient) ; <code>voteOnAttribute()</code> accorde ou refuse. Le second argument de <code>#[IsGranted]</code>, <code>'advertisement'</code>, est le <strong>nom de l'argument</strong> du contrôleur passé comme sujet.</p>`)}
+` },
+      { id: "blameable", title: "Blameable : le propriétaire ne vient pas du formulaire", html: h`
+<p>Si le propriétaire d'une annonce était un champ du formulaire, n'importe qui pourrait créer une annonce au nom d'un autre. <strong>Blameable</strong> fonctionne comme Timestampable (chapitre 7) : à l'insertion, il renseigne le propriétaire avec l'<strong>utilisateur connecté</strong>, côté serveur.</p>
+<p>Principe général : une donnée de sécurité (qui, quand, quels droits) est toujours déterminée par le serveur, jamais reçue du client.</p>
 ` }
     ],
-    todo: ["Créer <code>User</code> (e-mail unique, prénom, nom) avec contraintes", "Hachage rapide en dev et test avec ancre YAML", "UserStory : 2 admins, 2 utilisateurs, 10 aléatoires, mot de passe <code>test</code> haché", "Formulaire de connexion en français, liens dans la navbar, AuthenticationCest", "Restreindre la création aux connectés (action et gabarit) + tests", "Propriétaire via Blameable, fixtures, badge prénom, « Mes annonces »", "Voter EDIT/DELETE utilisé dans le contrôleur et les gabarits + tests"],
     retenir: [
-      "<code>make:user</code> : l'e-mail est l'identifiant, le mot de passe est haché, <code>getRoles()</code> ajoute toujours <code>ROLE_USER</code>.",
-      "Ancre <code>&amp;nom</code> et alias <code>*nom</code> pour réutiliser un bloc YAML.",
-      "Protéger l'action (<code>#[IsGranted]</code>) <strong>et</strong> masquer le lien (<code>is_granted()</code>).",
-      "Blameable remplit le propriétaire avec l'utilisateur connecté à la création.",
-      "Voter : <code>supports()</code> puis <code>voteOnAttribute()</code> ; règle qui dépend de l'objet."
+      "Authentification = qui es-tu (401) ; autorisation = as-tu le droit (403).",
+      "Mot de passe : empreinte salée et volontairement lente (bcrypt/argon2), jamais stocké ni chiffré.",
+      "<code>#[IsGranted]</code> protège ; <code>is_granted()</code> dans Twig ne fait que masquer : il faut les deux.",
+      "Voter = règle qui dépend de l'objet, écrite une fois : <code>supports()</code> puis <code>voteOnAttribute()</code>.",
+      "Blameable : le propriétaire vient de l'utilisateur connecté, jamais du formulaire."
     ]
   });
 
   /* ------------------------------------------------------- 14 */
   CH.push({
-    id: "inscription", icon: "mail", title: "Inscription et e-mail de confirmation", short: "VerifyEmail, Mailer, événements",
-    lead: "S'inscrire, recevoir un lien signé, être bloqué tant que l'adresse n'est pas confirmée.",
+    id: "inscription", icon: "mail", title: "Inscription, e-mails et événements", short: "lien signé, Mailer, Messenger, écouteurs, flash",
+    lead: "Pourquoi confirmer une adresse e-mail, comment un lien peut être infalsifiable, et à quoi servent les files de messages et les événements.",
+    question: "Comment le site sait-il qu'un lien de confirmation n'a pas été fabriqué à la main ?",
     sections: [
-      { id: "make", title: "Le formulaire d'inscription", html: h`
-${C("bash")`
-composer require symfonycasts/verify-email-bundle
-bin/console make:registration-form
-#   e-mail de vérification : oui
-#   id de l'utilisateur dans le lien : oui (pas besoin d'être connecté pour valider)
-#   connexion automatique après inscription : oui
-`}
-<p>Le Maker génère <code>RegistrationController</code>, <code>RegistrationFormType</code>, <code>Security/EmailVerifier.php</code>, les gabarits et ajoute <code>isVerified</code> à <code>User</code>. Le TP retouche ensuite le formulaire :</p>
-${C("php", "src/Form/RegistrationFormType.php")`
-$builder
-    ->add('firstname', null, ['label' => 'Prénom', 'attr' => ['maxlength' => 100]])
-    ->add('lastname', null, ['label' => 'Nom', 'attr' => ['maxlength' => 150]])
-    ->add('email', EmailType::class, ['label' => 'Adresse e-mail', 'attr' => ['maxlength' => 180]])
-    // agreeTerms supprimé
-    ->add('plainPassword', RepeatedType::class, [
-        'type' => PasswordType::class,
-        'mapped' => false,
-        'first_options' => ['label' => 'Mot de passe', 'attr' => ['autocomplete' => 'new-password']],
-        'second_options' => ['label' => 'Confirmation', 'attr' => ['autocomplete' => 'new-password']],
-        'invalid_message' => 'Les deux mots de passe doivent être identiques.',
-        'constraints' => [
-            new NotBlank(),
-            new PasswordRequirements(
-                minLength: 10,
-                requireCaseDiff: true,
-                requireNumbers: true,
-                requireSpecialCharacter: true,
-            ),
-        ],
-    ])
-;
-`}
-<ul>
-<li><code>mapped: false</code> : le mot de passe en clair n'est jamais écrit dans l'entité ; le contrôleur le hache puis appelle <code>setPassword()</code>.</li>
-<li><code>RepeatedType</code> affiche deux champs et vérifie qu'ils sont identiques.</li>
-<li><code>autocomplete="new-password"</code> invite le gestionnaire de mots de passe à en proposer un nouveau.</li>
-</ul>
+      { id: "verif", title: "Pourquoi vérifier l'adresse", html: h`
+<p>N'importe qui peut taper n'importe quelle adresse dans un formulaire d'inscription. Envoyer un lien et attendre le clic prouve que la personne <strong>possède</strong> cette boîte mail. Sans cela : comptes créés au nom d'autrui, adresses fausses impossibles à contacter, inscriptions automatisées en masse.</p>
+<p>Le mot de passe est un champ <strong>non mappé</strong> (<code>mapped: false</code>) : il n'existe pas dans l'entité, qui ne stocke que l'empreinte. Le contrôleur lit le mot de passe en clair, le hache, puis le place dans l'entité. <code>RepeatedType</code> demande une confirmation, pour éviter une faute de frappe qui bloquerait le compte dès sa création.</p>
 ${widget("password")}
 ` },
+      { id: "signature", title: "Les liens signés", html: h`
+<p>Le lien de confirmation ressemble à <code>/verify?id=12&amp;expires=1735000000&amp;signature=a9f3…</code>. La <strong>signature</strong> est une empreinte (HMAC) calculée à partir de l'URL et d'une clé secrète connue du serveur seul (<code>APP_SECRET</code>).</p>
+<ul>
+  <li>Modifier <code>id=12</code> en <code>id=13</code> invalide la signature : impossible de confirmer le compte d'un autre.</li>
+  <li><code>expires</code> fait partie de ce qui est signé : impossible de prolonger un lien expiré.</li>
+  <li>Le serveur n'a <strong>rien à stocker</strong> : il recalcule la signature et compare.</li>
+</ul>
+<p>C'est le travail de <strong>VerifyEmailBundle</strong>. Au clic, <code>isVerified</code> passe à vrai.</p>
+` },
       { id: "mailer", title: "Mailer, Mailpit et Messenger", html: h`
-<p>En développement, <strong>Mailpit</strong> (service Docker ajouté par la recette du Mailer) intercepte tous les e-mails : SMTP sur le port 1025, interface web sur 8025.</p>
-${C("yaml", "config/packages/mailer.yaml")`
-framework:
-    mailer:
-        dsn: '%env(MAILER_DSN)%'
-        envelope:
-            sender: '%env(MAILER_SENDER)%'
-        headers:
-            From: 'Symfony For Sale <%env(MAILER_SENDER)%>'
-`}
-<p>L'expéditeur est fixé une fois pour toutes : on supprime le <code>->from()</code> du contrôleur. En test : <code>MAILER_DSN=null://null</code> dans <code>.env.test</code>, rien ne part réellement mais Symfony enregistre l'envoi.</p>
-${C("yaml", "config/packages/messenger.yaml (extrait)")`
-framework:
-    messenger:
-        routing:
-            Symfony\Component\Mailer\Messenger\SendEmailMessage: async
-
-when@dev: &sync_mail
-    framework:
-        messenger:
-            routing:
-                Symfony\Component\Mailer\Messenger\SendEmailMessage: sync
-
-when@test: *sync_mail
-`}
-${note("exam", null, h`<p>Par défaut, l'e-mail est mis dans une file <code>async</code> traitée par un worker (<code>messenger:consume</code>). Sans worker lancé en dev, aucun e-mail n'arrive ! D'où le routage <code>sync</code> en dev et en test.</p>`)}
+<p><strong>Mailer</strong> sépare le message de son moyen d'envoi : le <em>transport</em>, configuré par une URL (<code>MAILER_DSN</code>). Le code ne change pas, que l'on envoie via un serveur SMTP réel, un service externe ou un piège de développement.</p>
+<p><strong>Mailpit</strong> est ce piège : un faux serveur SMTP dans Docker qui capture tous les e-mails et les affiche dans une interface web. En développement, aucun vrai e-mail ne part par erreur vers une vraie personne.</p>
+<p><strong>Messenger</strong> rend l'envoi <strong>asynchrone</strong> : au lieu d'envoyer l'e-mail pendant la requête (une ou deux secondes d'attente), on dépose un message dans une file. Un processus séparé (le <em>worker</em>, <code>messenger:consume</code>) l'envoie plus tard. L'utilisateur reçoit sa page immédiatement, et un serveur mail indisponible ne fait pas planter l'inscription : le message sera réessayé.</p>
+${note("warn", "Pourquoi le TP route les e-mails en synchrone en dev", h`<p>Sans worker qui tourne, les messages restent dans la file et aucun e-mail n'arrive jamais. En dev et en test, on les traite donc immédiatement (<code>sync</code>). Les tests peuvent alors vérifier qu'un e-mail a été envoyé et extraire le lien qu'il contient.</p>`)}
 ` },
-      { id: "force", title: "Forcer la validation de l'adresse", html: h`
-<p>Un utilisateur connecté mais non vérifié est redirigé vers une page « Valide ton adresse » (qui propose de renvoyer l'e-mail), quelle que soit la page demandée. On écoute <code>kernel.request</code> :</p>
-${C("php", "src/EventListener/ForceValidateMailListener.php")`
-#[AsEventListener(event: KernelEvents::REQUEST)]
-final class ForceValidateMailListener
-{
-    private const ALLOWED_ROUTES = ['app_validate_mail', 'app_verify_email', 'app_logout', 'app_login', '_wdt', '_profiler'];
-
-    public function __construct(
-        private readonly Security $security,
-        private readonly UrlGeneratorInterface $urlGenerator,
-    ) {
-    }
-
-    public function __invoke(RequestEvent $event): void
-    {
-        if (!$event->isMainRequest()) {
-            return;                              // pas les sous-requêtes
-        }
-
-        $user = $this->security->getUser();
-        if (!$user instanceof User || $user->isVerified()) {
-            return;
-        }
-
-        if (in_array($event->getRequest()->attributes->get('_route'), self::ALLOWED_ROUTES, true)) {
-            return;                              // sinon boucle de redirection
-        }
-
-        $event->setResponse(new RedirectResponse($this->urlGenerator->generate('app_validate_mail')));
-    }
-}
-`}
-<p>Trois réflexes : ne traiter que la <strong>requête principale</strong>, exclure les routes nécessaires (sinon redirection infinie), et construire l'URL avec le générateur plutôt qu'en dur. Le routeur et le pare-feu ayant une priorité plus élevée, la route et l'utilisateur sont déjà connus.</p>
+      { id: "listener", title: "Écouteurs : agir sur toutes les requêtes", html: h`
+<p>« Un utilisateur non vérifié ne peut rien faire d'autre que vérifier son adresse » est une règle qui concerne <strong>toutes</strong> les pages. La recopier dans chaque contrôleur serait fragile. On écoute plutôt l'événement <code>kernel.request</code>, émis au début de chaque requête :</p>
+<ul>
+  <li>on ne traite que la <strong>requête principale</strong> : une page peut déclencher des sous-requêtes internes (fragments), qui ne doivent pas être redirigées ;</li>
+  <li>on <strong>exclut</strong> les routes nécessaires (vérification, renvoi du lien, déconnexion, barre de débogage), sinon la redirection tourne en boucle ;</li>
+  <li>on génère l'URL de redirection par son nom de route, jamais en dur.</li>
+</ul>
 ` },
-      { id: "events", title: "Événements maison et messages flash", html: h`
-<p>Le contrôleur d'inscription ne sait plus envoyer d'e-mail : il annonce un <strong>événement</strong>. Un écouteur unique envoie l'e-mail, que ce soit après l'inscription ou sur demande de renvoi.</p>
-${C("php", "src/Event/UserRegisteredEvent.php")`
-final class UserRegisteredEvent
-{
-    public function __construct(public readonly User $user)
-    {
-    }
-}
+      { id: "events", title: "Événements maison : découpler", html: h`
+<p>Après l'inscription, il faut envoyer l'e-mail. Le même e-mail doit être renvoyé depuis la page « je n'ai rien reçu ». Plutôt que d'appeler le mailer à deux endroits, le contrôleur <strong>annonce</strong> ce qui s'est passé :</p>
+${C("php")`
+$dispatcher->dispatch(new UserRegisteredEvent($user));
+// un écouteur, ailleurs, réagit : il envoie l'e-mail de confirmation
 `}
-${C("php", "src/EventListener/EmailVerifierListener.php")`
-final class EmailVerifierListener
-{
-    public function __construct(private readonly EmailVerifier $emailVerifier)
-    {
-    }
-
-    #[AsEventListener]
-    public function onUserRegistered(UserRegisteredEvent $event): void
-    {
-        $this->sendConfirmation($event->user);
-    }
-
-    #[AsEventListener]
-    public function onConfirmationEmailNotReceived(UserConfirmationEmailNotReceivedEvent $event): void
-    {
-        $this->sendConfirmation($event->user);
-    }
-
-    private function sendConfirmation(User $user): void
-    {
-        $this->emailVerifier->sendEmailConfirmation('app_verify_email', $user,
-            new TemplatedEmail()
-                ->to((string) $user->getEmail())
-                ->subject('Confirme ton adresse e-mail')
-                ->htmlTemplate('registration/confirmation_email.html.twig')
-        );
-    }
-}
-`}
-${C("php", "dans RegistrationController::register()")`
-$eventDispatcher->dispatch(new UserRegisteredEvent($user));
-$this->addFlash('success', 'Compte créé : un e-mail de confirmation vient de partir.');
-`}
-${C("twig", "templates/base.html.twig")`
-{% for type, messages in app.flashes(['success', 'error']) %}
-    {% for message in messages %}
-        <div class="alert alert-{{ type == 'error' ? 'danger' : type }}">{{ message }}</div>
-    {% endfor %}
-{% endfor %}
-`}
-<p>Les messages flash vivent en session et ne s'affichent qu'une fois. Le TP n'autorise que deux types, <code>success</code> et <code>error</code>, affichés dans le gabarit de base.</p>
-` },
-      { id: "tests", title: "Tester l'inscription", html: h`
-${C("php", "tests/Application/RegisterCest.php (extrait)")`
-public function registrationSendsConfirmationEmail(ApplicationTester $I): void
-{
-    $I->amOnPage('/register');
-    $I->fillField('Prénom', 'Camille');
-    $I->fillField('Nom', 'Martin');
-    $I->fillField('Adresse e-mail', 'camille@example.com');
-    $I->fillField('Mot de passe', 'Azerty123!+');
-    $I->fillField('Confirmation', 'Azerty123!+');
-
-    $I->stopFollowingRedirects();
-    $I->click("S'inscrire");
-    $I->seeEmailIsSent();
-
-    $email = $I->grabLastSentEmail();
-    preg_match('#href="([^"]+)"#', (string) $email->getHtmlBody(), $matches);
-
-    $I->startFollowingRedirects();
-    $I->amOnPage(html_entity_decode($matches[1]));
-    $I->seeInRepository(User::class, ['email' => 'camille@example.com', 'isVerified' => true]);
-}
-`}
-${note("exam", "Pourquoi stopFollowingRedirects() ?", h`<p>L'e-mail est envoyé pendant la requête POST. Si le navigateur de test suit la redirection, une nouvelle requête commence et le collecteur du Mailer est remis à zéro : <code>seeEmailIsSent()</code> échouerait. On vérifie donc l'envoi <strong>avant</strong> de suivre la redirection.</p>`)}
+<p><strong>Pourquoi ?</strong> Le contrôleur ne sait pas ce qui se passe après une inscription, et n'a pas à le savoir. Demain, on pourra ajouter un écouteur (prévenir un admin, journaliser) sans toucher au contrôleur. C'est le motif <strong>Observateur</strong>, et c'est ainsi que Symfony lui-même est construit (<code>kernel.request</code>, <code>kernel.response</code>…).</p>
+<p>Les <strong>messages flash</strong> (« Inscription réussie ») sont stockés en session et <strong>effacés dès leur première lecture</strong>. C'est parfait pour un message qui doit survivre à la redirection du motif Post/Redirect/Get, puis disparaître.</p>
 ` }
     ],
-    todo: ["<code>make:registration-form</code> avec vérification, id dans le lien, connexion auto", "Supprimer les conditions d'utilisation, traduire, prénom et nom, contraintes HTML", "Lien vers l'inscription depuis la page de connexion", "Mailpit, expéditeur global, routage Messenger synchrone en dev", "<code>ForceValidateMailListener</code> et page de renvoi", "Événements <code>UserRegisteredEvent</code> et <code>UserConfirmationEmailNotReceivedEvent</code>", "Flash success/error dans la base, RepeatedType, PasswordRequirements", "RegisterCest avec <code>seeEmailIsSent</code> et le lien extrait"],
     retenir: [
-      "VerifyEmailBundle : lien signé à durée limitée, <code>isVerified</code> passe à vrai au clic.",
-      "Mot de passe : champ non mappé, <code>RepeatedType</code>, haché dans le contrôleur.",
-      "Mailer async par défaut : routage <code>sync</code> en dev/test, sinon il faut un worker.",
-      "Écouteur <code>kernel.request</code> : requête principale seulement, routes exclues, URL générée.",
-      "Événement maison + écouteur = un seul endroit pour envoyer l'e-mail."
+      "Le lien de confirmation prouve la possession de l'adresse ; sa signature HMAC le rend infalsifiable, sans rien stocker.",
+      "Mot de passe : champ non mappé, haché dans le contrôleur ; <code>RepeatedType</code> évite les fautes de frappe.",
+      "Mailer sépare message et transport ; Mailpit capture les e-mails en dev.",
+      "Messenger rend l'envoi asynchrone ; sans worker, il faut router en <code>sync</code>.",
+      "<code>kernel.request</code> applique une règle à toutes les pages ; un événement maison découple l'action de ses conséquences.",
+      "Un message flash survit à une redirection puis disparaît."
     ]
   });
 
   /* ------------------------------------------------------- 15 */
   CH.push({
-    id: "console", icon: "cog", title: "Commandes console", short: "make:command, options, SymfonyStyle",
-    lead: "Une commande d'administration qui liste puis purge les inscriptions jamais confirmées.",
+    id: "console", icon: "cog", title: "Commandes console", short: "tâches hors HTTP, options, codes de retour, DQL de masse",
+    lead: "Pourquoi certaines actions n'ont rien à faire dans une page web, et comment écrire une commande sûre pour la maintenance.",
+    question: "Pourquoi purger les comptes non vérifiés avec une commande plutôt qu'avec une page d'administration ?",
     sections: [
-      { id: "data", title: "Préparer les données", html: h`
-${C("php", "src/Entity/User.php")`
-#[ORM\Column]
-#[Gedmo\Timestampable(on: 'create')]
-private ?\DateTimeImmutable $registeredAt = null;
-`}
-<p>La fabrique place <code>registeredAt</code> entre 2 mois et 1 jour dans le passé, et la Story crée un pool « utilisateurs non vérifiés » de 4 comptes (<code>isVerified</code> à faux).</p>
-${C("php", "src/Repository/UserRepository.php")`
-private function unverifiedUsersSince(int $days): QueryBuilder
-{
-    return $this->createQueryBuilder('u')
-        ->where('u.isVerified = false')
-        ->andWhere('u.registeredAt < :limit')
-        ->setParameter('limit', new \DateTimeImmutable(sprintf('-%d days', $days)));
-}
-
-/** @return User[] */
-public function findUnverifiedUsersSince(int $days): array
-{
-    return $this->unverifiedUsersSince($days)->orderBy('u.registeredAt')->getQuery()->getResult();
-}
-
-public function deleteUnverifiedUsersSince(int $days): int
-{
-    return $this->unverifiedUsersSince($days)->delete()->getQuery()->execute();
-}
-`}
-<p>Les deux méthodes partagent le même filtre : on le <strong>factorise</strong> dans une méthode privée qui renvoie un QueryBuilder.</p>
+      { id: "pourquoi", title: "Ce qui n'a pas sa place dans une requête HTTP", html: h`
+<p>Supprimer les inscriptions jamais confirmées est une tâche de <strong>maintenance</strong>. Personne ne doit avoir à cliquer pour la déclencher : elle doit tourner seule, par exemple chaque nuit grâce à <strong>cron</strong>, le planificateur de tâches Unix.</p>
+<ul>
+  <li>Pas de limite de temps : une requête HTTP est coupée au bout de quelques secondes, une commande peut traiter des milliers de lignes.</li>
+  <li>Pas de surface d'attaque web : aucune URL à protéger.</li>
+  <li>Le même code de l'application (entités, repositories, services) est réutilisé : une commande est un point d'entrée de plus, comme un contrôleur.</li>
+</ul>
 ` },
-      { id: "command", title: "La commande app:purge-registration", html: h`
-${C("bash")`
-bin/console make:command app:purge-registration
-`}
-${C("php", "src/Command/PurgeRegistrationCommand.php")`
-#[AsCommand(name: 'app:purge-registration', description: 'Liste et supprime les inscriptions non confirmées')]
+      { id: "anatomie", title: "Arguments, options et entrées sûres", html: h`
+${C("php")`
+#[AsCommand(name: 'app:purge-registration', description: 'Supprime les inscriptions non vérifiées')]
 class PurgeRegistrationCommand extends Command
 {
-    public function __construct(private readonly UserRepository $userRepository)
-    {
-        parent::__construct();
-    }
-
-    protected function configure(): void
-    {
-        $this
-            ->addOption('days', null, InputOption::VALUE_REQUIRED, 'Ancienneté minimale de l\'inscription, en jours', 30)
-            ->addOption('delete', null, InputOption::VALUE_NONE, 'Supprime les comptes listés')
-            ->addOption('force', null, InputOption::VALUE_NONE, 'Supprime sans demander de confirmation')
-        ;
-    }
-
-    protected function execute(InputInterface $input, OutputInterface $output): int
-    {
-        $io = new SymfonyStyle($input, $output);
-        $days = filter_var($input->getOption('days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (false === $days) {
-            $io->error('--days doit être un entier strictement positif.');
-
-            return Command::INVALID;
-        }
-
-        $users = $this->userRepository->findUnverifiedUsersSince($days);
-        $io->table(['Nom', 'Prénom', 'E-mail', 'Jours'], array_map(
-            fn (User $u) => [$u->getLastname(), $u->getFirstname(), $u->getEmail(), $u->getRegisteredAt()->diff(new \DateTimeImmutable())->days],
-            $users,
-        ));
-
-        if ($input->getOption('delete')) {
-            if (!$input->getOption('force') && !$io->confirm('Supprimer ces comptes ?', false)) {
-                return Command::SUCCESS;
-            }
-            $count = $this->userRepository->deleteUnverifiedUsersSince($days);
-            $io->success(sprintf('%d compte(s) supprimé(s).', $count));
-        }
-
-        return Command::SUCCESS;
-    }
+    public function __construct(private UserRepository $users) { parent::__construct(); }
 }
 `}
-${table(["Élément", "Rôle"], [
-  ["<code>VALUE_REQUIRED</code>", "l'option attend une valeur : <code>--days=30</code> (affiché <code>--days=DAYS</code> dans l'aide)"],
-  ["<code>VALUE_NONE</code>", "simple interrupteur : présent ou absent"],
-  ["<code>SymfonyStyle</code>", "sorties homogènes : <code>table()</code>, <code>confirm()</code>, <code>success()</code>, <code>error()</code>"],
-  ["codes de retour", "<code>SUCCESS</code> (0), <code>FAILURE</code> (1), <code>INVALID</code> (2)"]
+${table(["Option du TP", "Type", "Pourquoi"], [
+  ["<code>--days=N</code>", "<code>VALUE_REQUIRED</code> (attend une valeur)", "régler l'ancienneté sans modifier le code"],
+  ["<code>--delete</code>", "<code>VALUE_NONE</code> (drapeau)", "par défaut, la commande <strong>affiche</strong> sans supprimer"],
+  ["<code>--force</code>", "<code>VALUE_NONE</code>", "supprimer sans confirmation (usage dans cron, sans humain)"]
 ])}
-${note("info", "Variante Symfony 7.3+", h`<p>Les commandes peuvent aussi être « invocables » : une méthode <code>__invoke()</code> dont les paramètres portent <code>#[Option]</code> ou <code>#[Argument]</code>, sans <code>configure()</code>. Le principe reste le même.</p>`)}
-<p>Essaie <code>bin/console app:purge-registration --days=30</code> puis avec <code>--delete</code> dans le terminal :</p>
+<p><strong>Pourquoi ne pas supprimer par défaut ?</strong> Une commande destructrice doit d'abord montrer ce qu'elle va faire. On vérifie la liste, puis on relance avec <code>--delete</code>. La confirmation interactive protège l'humain ; <code>--force</code> existe parce qu'un cron ne peut pas répondre à une question.</p>
+<p>Les entrées sont validées : <code>--days=-3</code> doit être refusé avec <code>Command::INVALID</code>. <strong>SymfonyStyle</strong> uniformise l'affichage (titres, tableaux, questions, messages de succès ou d'erreur).</p>
 ${widget("terminal")}
 ` },
-      { id: "test", title: "Tester une commande", html: h`
-${C("php", "tests/Application/Command/PurgeRegistrationCest.php (extrait)")`
-public function purgeDeletesOldUnverifiedUsers(ApplicationTester $I): void
-{
-    UserFactory::createOne(['email' => 'old@example.com', 'isVerified' => false, 'registeredAt' => new \DateTimeImmutable('-40 days')]);
-    UserFactory::createOne(['email' => 'new@example.com', 'isVerified' => false, 'registeredAt' => new \DateTimeImmutable('-2 days')]);
-
-    $output = $I->runSymfonyConsoleCommand('app:purge-registration', ['--days' => 30, '--delete' => true, '--force' => true]);
-
-    $I->assertStringContainsString('1 compte(s) supprimé(s)', $output);
-    $I->dontSeeInRepository(User::class, ['email' => 'old@example.com']);
-    $I->seeInRepository(User::class, ['email' => 'new@example.com']);
-}
+      { id: "retour", title: "Codes de retour et suppression de masse", html: h`
+<p>Une commande renvoie <code>Command::SUCCESS</code> (0), <code>FAILURE</code> (1) ou <code>INVALID</code> (2). Ce code est lu par la machine : cron, scripts, CI. Tout comme un job de CI échoue sur un code non nul, un script qui enchaîne des commandes peut s'arrêter à la première erreur.</p>
+${C("php")`
+return $this->createQueryBuilder('u')
+    ->delete()
+    ->where('u.isVerified = false')
+    ->andWhere('u.registeredAt < :limit')
+    ->setParameter('limit', $limit)
+    ->getQuery()
+    ->execute();        // renvoie le nombre de lignes supprimées
 `}
-<p>Sans <code>--force</code>, on peut répondre à la question de confirmation avec le troisième argument : <code>runSymfonyConsoleCommand('…', [...], ['yes'])</code>.</p>
+<p>Charger chaque utilisateur, appeler <code>remove()</code> puis <code>flush()</code> ferait une requête par ligne et chargerait tout en mémoire. Une requête DQL <code>DELETE</code> agit <strong>en une seule requête</strong>. Contrepartie : elle contourne l'Unit of Work, donc aucun événement Doctrine n'est déclenché et les objets déjà en mémoire ne sont pas mis à jour.</p>
+<p>Les méthodes <code>find…</code> (pour afficher) et <code>delete…</code> (pour supprimer) partagent la même construction de requête dans le repository. Ainsi, ce qui est affiché est exactement ce qui sera supprimé.</p>
 ` }
     ],
-    todo: ["Ajouter <code>registeredAt</code> (Timestampable), fabrique entre 1 jour et 2 mois", "Pool de 4 utilisateurs non vérifiés dans la Story", "Méthodes <code>find…</code> et <code>delete…</code> factorisées dans le dépôt", "Commande avec <code>--days</code>, <code>--delete</code>, <code>--force</code>, tableau, confirmation, nombre supprimé", "Cest <code>Command\\PurgeRegistration</code> avec <code>runSymfonyConsoleCommand</code>"],
     retenir: [
-      "<code>#[AsCommand]</code> déclare nom et description ; l'injection se fait par le constructeur.",
+      "Une commande est un point d'entrée pour les tâches sans utilisateur (cron), sans limite de temps.",
       "<code>VALUE_REQUIRED</code> attend une valeur, <code>VALUE_NONE</code> est un drapeau.",
-      "Valider les entrées et renvoyer <code>Command::INVALID</code> si besoin.",
-      "Suppression de masse en DQL : <code>->delete()->getQuery()->execute()</code> renvoie le nombre de lignes.",
-      "<code>runSymfonyConsoleCommand()</code> renvoie la sortie texte de la commande."
+      "Commande destructrice : afficher par défaut, confirmer, <code>--force</code> pour l'automatisation.",
+      "Code de retour 0 = succès ; il est lu par cron et les scripts.",
+      "Un <code>DELETE</code> DQL supprime en une requête mais contourne l'Unit of Work et ses événements."
     ]
   });
 
   /* ------------------------------------------------------- 16 */
   CH.push({
-    id: "likes", icon: "heart", title: "Likes et composants Twig/Live", short: "ManyToMany, Twig Component, LiveAction",
-    lead: "Un cœur qui se remplit sans recharger la page, avec des règles d'accès précises.",
+    id: "likes", icon: "heart", title: "ManyToMany et composants Twig / Live", short: "table de jointure, EXTRA_LAZY, Twig Component, Live Component",
+    lead: "Modéliser « un utilisateur aime plusieurs annonces », puis comprendre comment un composant se met à jour sans écrire de JavaScript.",
+    question: "Comment un bouton « J'aime » peut-il se mettre à jour sans recharger la page et sans JavaScript écrit à la main ?",
     sections: [
-      { id: "rules", title: "Les règles et le modèle", html: h`
-${table(["Qui", "Voit le nombre", "Voit son état (cœur plein)", "Peut cliquer"], [
-  ["Visiteur anonyme", "oui", "non", "non"], ["Utilisateur connecté", "oui", "oui", "oui, une fois ; cliquer à nouveau retire le like"], ["Auteur de l'annonce", "oui", "oui", "non : on n'aime pas sa propre annonce"]
-])}
-${C("php", "src/Entity/Advertisement.php")`
-/**
- * @var Collection<int, User>
- */
-#[ORM\ManyToMany(targetEntity: User::class, inversedBy: 'likedAdvertisements', fetch: 'EXTRA_LAZY')]
-private Collection $likes;
-
-public function isLikedBy(User $user): bool
-{
-    return $this->likes->contains($user);
-}
-`}
-<p>Une relation <strong>ManyToMany</strong> crée une table de jointure (<code>advertisement_user</code>). <code>EXTRA_LAZY</code> permet de compter (<code>count()</code>) ou tester l'appartenance (<code>contains()</code>) sans charger toute la collection. Dans les fixtures, <code>user@example.com</code> et les utilisateurs aléatoires aiment entre 50 et 100 annonces au hasard, jamais les leurs.</p>
+      { id: "m2m", title: "ManyToMany : une table de jointure", html: h`
+<p>Un utilisateur aime plusieurs annonces, une annonce est aimée par plusieurs utilisateurs. Une simple colonne ne suffit plus : Doctrine crée une <strong>table de jointure</strong> à deux colonnes (<code>advertisement_id</code>, <code>user_id</code>). Chaque ligne veut dire « cet utilisateur aime cette annonce ».</p>
+${note("info", "Quand faut-il une entité intermédiaire ?", h`<p>Si l'on voulait stocker <strong>la date</strong> du like, la table de jointure aurait une colonne en plus. Une relation ManyToMany ne peut pas porter de données : il faudrait alors une vraie entité <code>Like</code> avec deux ManyToOne. Le TP n'en a pas besoin.</p>`)}
+<p><strong>EXTRA_LAZY</strong> : par défaut, appeler <code>count()</code> sur une collection charge tous les éléments en mémoire, puis les compte. Avec <code>fetch: 'EXTRA_LAZY'</code>, <code>count()</code> devient un <code>SELECT COUNT(*)</code> et <code>contains()</code> une requête ciblée. Pour afficher « 42 ❤ », inutile de charger 42 utilisateurs.</p>
+<p>Les méthodes métier (<code>addLike()</code>, <code>removeLike()</code>, <code>isLikedBy($user)</code>) cachent la collection : le reste du code exprime une intention, pas une manipulation de tableau.</p>
 ` },
-      { id: "twigc", title: "Un Twig Component", html: h`
-${C("bash")`
-composer require symfony/ux-twig-component
-`}
-${C("php", "src/Twig/Components/AdvertisementLikes.php")`
+      { id: "twigc", title: "Twig Component : un morceau d'interface avec sa logique", html: h`
+<p>Un fragment Twig (chapitre 8) ne reçoit que des variables. Un <strong>Twig Component</strong> associe un gabarit à une <strong>classe PHP</strong>, qui peut calculer des choses et recevoir des services :</p>
+${C("php")`
 #[AsTwigComponent]
 final class AdvertisementLikes
 {
-    public Advertisement $advertisement;
+    public Advertisement $advertisement;                       // reçu du gabarit
 
-    public function __construct(private readonly Security $security)
-    {
-    }
+    public function __construct(private readonly Security $security) {}  // un service injecté
 
-    public function getLikesCount(): int
-    {
-        return count($this->advertisement->getLikes());   // Collection est Countable
-    }
-
-    public function isLikedByUser(): bool
-    {
-        $user = $this->security->getUser();
-
-        return $user instanceof User && $this->advertisement->isLikedBy($user);
-    }
+    public function getLikesCount(): int { return $this->advertisement->getLikes()->count(); }
+    public function isLikedByUser(): bool { /* utilisateur connecté via $this->security */ }
 }
 `}
-${C("twig", "templates/components/AdvertisementLikes.html.twig")`
-<span {{ attributes }}>
-    <i class="bi bi-heart{{ this.likedByUser ? '-fill' }}"></i> {{ this.likesCount }}
-</span>
-`}
-${C("twig", "utilisation")`
+${C("twig")`
 <twig:AdvertisementLikes :advertisement="advertisement" />
+{# gabarit du composant : this.likesCount → getLikesCount(), this.likedByUser → isLikedByUser() #}
 `}
-<p><code>this.likesCount</code> appelle <code>getLikesCount()</code>, <code>this.likedByUser</code> appelle <code>isLikedByUser()</code>. Le <code>:</code> devant <code>advertisement</code> signifie « valeur Twig » et non chaîne littérale.</p>
+<p>Le composant est <strong>autonome</strong> : la logique d'affichage d'un like (compteur, cœur plein ou vide, cas d'un visiteur anonyme) tient en un seul endroit, réutilisé sur la liste et sur la page de détail.</p>
 ` },
-      { id: "live", title: "Passer en Live Component", html: h`
-${C("bash")`
-composer require symfony/ux-live-component     # s'appuie sur StimulusBundle
+      { id: "live", title: "Live Component : le serveur redessine, le navigateur remplace", html: h`
+<p>Un <strong>Live Component</strong> ajoute l'interactivité. Au clic sur le cœur :</p>
+${C("text")`
+1. le navigateur envoie une requête AJAX : l'état du composant (ses LiveProp) + l'action
+2. Symfony reconstruit le composant avec cet état
+3. il exécute la méthode #[LiveAction] toggleLike()
+4. il redessine le gabarit du composant et renvoie le HTML
+5. le navigateur remplace uniquement ce morceau de la page
 `}
-${C("php", "src/Twig/Components/AdvertisementLikes.php")`
-#[AsLiveComponent]
-final class AdvertisementLikes
-{
-    use DefaultActionTrait;
-
-    #[LiveProp]
-    public Advertisement $advertisement;
-
-    public function __construct(
-        private readonly Security $security,
-        private readonly EntityManagerInterface $entityManager,
-    ) {
-    }
-
-    #[LiveAction]
-    public function toggleLike(): void
-    {
-        if (!$this->security->isGranted(AdvertisementVoter::LIKE, $this->advertisement)) {
-            throw new AccessDeniedException();
-        }
-
-        /** @var User $user */
-        $user = $this->security->getUser();
-        $this->advertisement->isLikedBy($user)
-            ? $this->advertisement->removeLike($user)
-            : $this->advertisement->addLike($user);
-        $this->entityManager->flush();
-    }
-
-    // getLikesCount() et isLikedByUser() inchangés
-}
-`}
-${C("twig", "templates/components/AdvertisementLikes.html.twig")`
-<div {{ attributes }}>
-    {% if is_granted('ADVERTISEMENT_LIKE', advertisement) %}
-        <button class="btn btn-link" data-action="live#action" data-live-action-param="toggleLike">
-            <i class="bi bi-heart{{ this.likedByUser ? '-fill' }}"></i> {{ this.likesCount }}
-        </button>
-    {% else %}
-        <span><i class="bi bi-heart{{ this.likedByUser ? '-fill' }}"></i> {{ this.likesCount }}</span>
-    {% endif %}
-</div>
-`}
-<p>Au clic, Stimulus envoie une requête AJAX au composant, le serveur exécute <code>toggleLike()</code>, rend à nouveau le gabarit et le navigateur remplace le HTML. Aucune ligne de JavaScript à écrire.</p>
+${table(["Attribut", "Rôle"], [
+  ["<code>#[LiveProp]</code>", "l'<strong>état</strong> qui fait l'aller-retour entre navigateur et serveur"],
+  ["<code>#[LiveAction]</code>", "une méthode que le navigateur peut <strong>déclencher</strong>"]
+])}
+<p><strong>Pourquoi cette approche ?</strong> Toute la logique reste en PHP, avec les mêmes entités, la même sécurité et le même rendu Twig. Pas de deuxième application JavaScript ni d'API JSON à maintenir, et pas de risque que le JavaScript et le PHP divergent.</p>
+${note("warn", "Un état venu du navigateur n'est pas fiable", h`<p>L'état est renvoyé par le navigateur, donc modifiable. Une LiveProp n'est <strong>pas modifiable</strong> par le client sauf si on écrit <code>writable: true</code>. Et l'action <code>toggleLike()</code> doit <strong>revérifier</strong> le droit (voter <code>LIKE</code>) : masquer le bouton ne suffit pas, comme au chapitre 13.</p>`)}
 ${widget("likes")}
-${note("warn", null, h`<p>Le bouton masqué ne suffit pas : une <code>LiveAction</code> est une URL appelable par n'importe qui. On revérifie le droit <code>LIKE</code> dans l'action elle-même.</p>`)}
 ` },
-      { id: "liked", title: "Annonces préférées et optimisation", html: h`
-${C("php", "src/Repository/AdvertisementRepository.php")`
-public function queryLikedByUserOrderedByDate(User $user): Query
-{
-    return $this->createQueryBuilder('a')
-        ->innerJoin('a.likes', 'l')
-        ->innerJoin('a.category', 'c')
-        ->addSelect('c')
-        ->where('l = :user')
-        ->setParameter('user', $user)
-        ->orderBy('a.createdAt', 'DESC')
-        ->getQuery();
-}
-`}
-<p>Une action <code>liked</code> (menu « Annonces préférées », réservé aux connectés) pagine cette requête. Dernière optimisation : joindre aussi les likes dans la liste générale pour éviter une requête de comptage par annonce, puis renommer les méthodes du dépôt avec <kbd>Maj</kbd>+<kbd>F6</kbd> pour qu'elles décrivent ce qu'elles chargent.</p>
+      { id: "regles", title: "Règles métier et requêtes", html: h`
+<ul>
+  <li><strong>On n'aime pas sa propre annonce</strong> : règle qui dépend de l'objet et de l'utilisateur, donc un attribut <code>LIKE</code> dans le Voter, vérifié dans l'action et dans le gabarit.</li>
+  <li><strong>Fixtures cohérentes</strong> : 50 à 100 likes par utilisateur, jamais sur ses propres annonces. Des données de test qui violent les règles métier masqueraient des bugs.</li>
+  <li><strong>« Mes annonces préférées »</strong> : une jointure sur <code>a.likes</code> filtrée par l'utilisateur, plutôt que de charger toutes les annonces et de trier en PHP.</li>
+</ul>
 ` }
     ],
-    todo: ["Relation ManyToMany <code>likes</code> et méthodes <code>addLike</code>/<code>removeLike</code>/<code>isLikedBy</code>", "Fixtures : 50 à 100 likes par utilisateur, jamais sur ses annonces", "Twig Component <code>AdvertisementLikes</code> (compte, cœur plein ou vide, cas anonyme)", "Action et menu « Annonces préférées »", "Live Component avec <code>toggleLike</code>, bouton seulement si connecté", "Voter <code>LIKE</code> (pas l'auteur) dans l'action et le gabarit", "Optimiser les requêtes et renommer les méthodes"],
     retenir: [
-      "ManyToMany = table de jointure ; <code>EXTRA_LAZY</code> pour compter sans tout charger.",
-      "Twig Component : classe PHP + gabarit ; <code>this.x</code> appelle <code>getX()</code> / <code>isX()</code>.",
-      "Live Component : <code>#[LiveProp]</code> pour l'état, <code>#[LiveAction]</code> pour les actions, rendu renvoyé par le serveur.",
-      "Droit <code>LIKE</code> vérifié dans le gabarit <strong>et</strong> dans l'action.",
-      "Les likes de l'utilisateur : jointure sur <code>a.likes</code> filtrée par l'utilisateur."
+      "ManyToMany = table de jointure à deux colonnes ; une donnée sur le lien demande une vraie entité.",
+      "<code>EXTRA_LAZY</code> : <code>count()</code> et <code>contains()</code> deviennent des requêtes ciblées.",
+      "Twig Component = classe PHP + gabarit ; <code>this.x</code> appelle <code>getX()</code> ou <code>isX()</code> ; il peut recevoir des services.",
+      "Live Component : <code>#[LiveProp]</code> = état, <code>#[LiveAction]</code> = action ; le serveur renvoie le HTML du composant.",
+      "L'état vient du navigateur : LiveProp non modifiable par défaut, droits revérifiés dans l'action."
     ]
   });
 
   /* ------------------------------------------------------- 17 */
   CH.push({
-    id: "workflow", icon: "flow", title: "Workflow : le cycle de vie d'une annonce", short: "places, transitions, voter",
-    lead: "Brouillon, publiée, fermée, archivée : un composant qui interdit les transitions impossibles.",
+    id: "workflow", icon: "flow", title: "Workflow : la machine à états", short: "places, transitions, can/apply, voter",
+    lead: "Pourquoi modéliser le cycle de vie d'une annonce comme une machine à états plutôt qu'avec des booléens.",
+    question: "Pourquoi pas simplement des booléens isPublished, isClosed, isArchived ?",
     sections: [
-      { id: "states", title: "États et transitions", html: h`
+      { id: "probleme", title: "Le problème des booléens", html: h`
+<p>Avec trois booléens, il existe 2 × 2 × 2 = <strong>8 combinaisons</strong>, dont plusieurs absurdes : publiée <em>et</em> archivée mais pas fermée ? Chaque contrôleur doit vérifier à la main que la combinaison est valide, et un oubli crée des données incohérentes.</p>
+<p>Une <strong>machine à états</strong> renverse le problème : on liste les <strong>états possibles</strong> et les <strong>passages autorisés</strong> entre eux. Tout le reste est impossible par construction.</p>
 ${table(["Transition", "De", "Vers", "Sens métier"], [
   ["<code>publish</code>", "draft", "published", "l'annonce devient visible"],
-  ["<code>close</code>", "published", "closed", "vendu : état final, plus de modification"],
+  ["<code>close</code>", "published", "closed", "vendue : état final, plus de modification"],
   ["<code>archive</code>", "published", "archived", "retirée temporairement"],
   ["<code>republish</code>", "archived", "published", "remise en ligne"]
 ])}
-<p>Règles associées : on ne <strong>supprime</strong> qu'un brouillon, on ne <strong>modifie</strong> plus une annonce fermée. Manipule la machine à états :</p>
+<p>Quatre états, quatre passages : par exemple, il n'existe aucun moyen de rouvrir une annonce fermée ou d'archiver un brouillon. Manipule la machine à états :</p>
 ${widget("workflow")}
 ` },
-      { id: "config", title: "Configuration", html: h`
-${C("bash")`
-composer require symfony/workflow
-`}
-${C("php", "src/Entity/Advertisement.php")`
-public const STATE_DRAFT = 'draft';
-public const STATE_PUBLISHED = 'published';
-public const STATE_CLOSED = 'closed';
-public const STATE_ARCHIVED = 'archived';
-
-public const TRANSITION_PUBLISH = 'publish';
-public const TRANSITION_CLOSE = 'close';
-public const TRANSITION_ARCHIVE = 'archive';
-public const TRANSITION_REPUBLISH = 'republish';
-
-#[ORM\Column(length: 20)]
-private string $state = self::STATE_DRAFT;
-`}
-${C("yaml", "config/packages/workflow.yaml")`
-framework:
-    workflows:
-        advertisement:
-            type: state_machine
-            marking_store:
-                type: method
-                property: state
-            supports:
-                - App\Entity\Advertisement
-            initial_marking: !php/const App\Entity\Advertisement::STATE_DRAFT
-            places:
-                - !php/const App\Entity\Advertisement::STATE_DRAFT
-                - !php/const App\Entity\Advertisement::STATE_PUBLISHED
-                - !php/const App\Entity\Advertisement::STATE_CLOSED
-                - !php/const App\Entity\Advertisement::STATE_ARCHIVED
-            transitions:
-                - name: !php/const App\Entity\Advertisement::TRANSITION_PUBLISH
-                  from: !php/const App\Entity\Advertisement::STATE_DRAFT
-                  to: !php/const App\Entity\Advertisement::STATE_PUBLISHED
-                - name: !php/const App\Entity\Advertisement::TRANSITION_CLOSE
-                  from: !php/const App\Entity\Advertisement::STATE_PUBLISHED
-                  to: !php/const App\Entity\Advertisement::STATE_CLOSED
-                - name: !php/const App\Entity\Advertisement::TRANSITION_ARCHIVE
-                  from: !php/const App\Entity\Advertisement::STATE_PUBLISHED
-                  to: !php/const App\Entity\Advertisement::STATE_ARCHIVED
-                - name: !php/const App\Entity\Advertisement::TRANSITION_REPUBLISH
-                  from: !php/const App\Entity\Advertisement::STATE_ARCHIVED
-                  to: !php/const App\Entity\Advertisement::STATE_PUBLISHED
+      { id: "notions", title: "Places, transitions et marquage", html: h`
+${table(["Notion", "Définition", "Dans le TP"], [
+  ["Place", "un état possible", "<code>draft</code>, <code>published</code>, <code>closed</code>, <code>archived</code>"],
+  ["Transition", "un passage nommé d'une ou plusieurs places vers une autre", "<code>publish</code>, <code>close</code>, <code>archive</code>, <code>republish</code>"],
+  ["Marking store", "où l'état courant est stocké", "la propriété <code>state</code>, lue et écrite par <code>getState()</code> / <code>setState()</code>"]
+])}
+<p>Symfony propose deux types :</p>
+<ul>
+  <li><code>workflow</code> : l'objet peut être dans <strong>plusieurs</strong> places à la fois (par exemple « relu par le juriste » <em>et</em> « relu par le graphiste »).</li>
+  <li><code>state_machine</code> : <strong>une seule</strong> place à la fois. C'est le cas d'une annonce, d'où ce choix dans le TP.</li>
+</ul>
+<p><code>!php/const App\Entity\Advertisement::STATE_DRAFT</code> dans le YAML fait référence aux <strong>constantes</strong> de l'entité. Le nom d'un état n'est écrit qu'à un endroit : une faute de frappe devient une erreur au lieu d'un état fantôme.</p>
+` },
+      { id: "can", title: "can() pour savoir, apply() pour faire", html: h`
+${C("php")`
+if ($workflow->can($advertisement, 'publish')) {    // la transition est-elle possible ?
+    $workflow->apply($advertisement, 'publish');    // la faire : change state
+    $em->flush();
+}
 `}
 <ul>
-<li><code>!php/const</code> : la configuration lit les constantes PHP, une seule source de vérité, pas de faute de frappe possible.</li>
-<li><code>state_machine</code> : un seul état à la fois (un <code>workflow</code> autorise plusieurs places simultanées).</li>
-<li><code>marking_store</code> de type <code>method</code> : l'état est lu et écrit via <code>getState()</code> / <code>setState()</code>.</li>
+  <li><code>can()</code> ne modifie rien : il sert à afficher ou non un bouton, ou à répondre dans un voter.</li>
+  <li><code>apply()</code> lève une <strong>exception</strong> si la transition est impossible depuis l'état courant. Même un contrôleur mal écrit ne peut pas archiver un brouillon.</li>
+  <li><code>apply()</code> change la propriété <code>state</code> en mémoire ; c'est toujours <code>flush()</code> qui écrit en base.</li>
 </ul>
-${C("bash")`
-bin/console debug:config framework workflows
-bin/console workflow:dump advertisement | dot -Tpng -o workflow.png
-`}
+<p>Le workflow émet des <strong>événements</strong> à chaque étape, dans cet ordre : <code>guard</code> (peut-on ?) → <code>leave</code> → <code>transition</code> → <code>enter</code> → <code>entered</code> → <code>completed</code> → <code>announce</code>. On peut y brancher des écouteurs, par exemple pour prévenir l'auteur par e-mail quand son annonce est fermée, avec la même logique de découplage qu'au chapitre 14.</p>
+<p>Quand plusieurs workflows existent, <code>#[Target('advertisement')]</code> indique lequel injecter : l'autowiring ne peut pas choisir seul entre plusieurs services du même type.</p>
 ` },
-      { id: "use", title: "Utiliser le workflow", html: h`
-${C("php", "src/Controller/AdvertisementController.php")`
-public function __construct(
-    #[Target('advertisement')]
-    private readonly WorkflowInterface $advertisementStateMachine,
-) {
-}
-
-#[Route('/advertisement/{id}/publish', name: 'app_advertisement_publish', requirements: ['id' => '\d+'], methods: ['POST'])]
-#[IsGranted(AdvertisementVoter::PUBLISH, 'advertisement')]
-public function publish(Advertisement $advertisement, EntityManagerInterface $entityManager): Response
-{
-    $transition = $this->advertisementStateMachine->can($advertisement, Advertisement::TRANSITION_PUBLISH)
-        ? Advertisement::TRANSITION_PUBLISH
-        : Advertisement::TRANSITION_REPUBLISH;
-    $this->advertisementStateMachine->apply($advertisement, $transition);
-    $entityManager->flush();
-
-    $this->addFlash('success', 'Annonce publiée.');
-
-    return $this->redirectToRoute('app_advertisement_show', ['id' => $advertisement->getId()], Response::HTTP_SEE_OTHER);
-}
-`}
-<p><code>#[Target]</code> choisit le bon service quand plusieurs workflows existent. <code>apply()</code> lève une exception si la transition est impossible : on vérifie avant avec <code>can()</code>. Dans Twig : <code>workflow_can(advertisement, 'close')</code>.</p>
-${C("php", "src/Security/Voter/AdvertisementVoter.php (extrait)")`
-$user = $token->getUser();
-$isOwner = $user instanceof User && $subject->getOwner() === $user;
-
-return match ($attribute) {
-    self::VIEW => Advertisement::STATE_PUBLISHED === $subject->getState()
-        || ($isOwner && Advertisement::STATE_CLOSED !== $subject->getState()),
-    self::EDIT => $isOwner && Advertisement::STATE_CLOSED !== $subject->getState(),
-    self::DELETE => $isOwner && Advertisement::STATE_DRAFT === $subject->getState(),
-    self::PUBLISH => $isOwner && (
-        $this->advertisementStateMachine->can($subject, Advertisement::TRANSITION_PUBLISH)
-        || $this->advertisementStateMachine->can($subject, Advertisement::TRANSITION_REPUBLISH)
-    ),
-    self::CLOSE => $isOwner && $this->advertisementStateMachine->can($subject, Advertisement::TRANSITION_CLOSE),
-    self::ARCHIVE => $isOwner && $this->advertisementStateMachine->can($subject, Advertisement::TRANSITION_ARCHIVE),
-    self::LIKE => $user instanceof User && !$isOwner,
-    default => false,
-};
-`}
-<p>Le dépôt ne renvoie plus que les annonces <code>published</code> dans les listes publiques. Dans les fixtures, les annonces aléatoires sont publiées et celles de <code>user@example.com</code> prennent des états variés, pour tester chaque bouton.</p>
-${note("exam", "Ordre des événements d'une transition", h`<p><code>guard</code> (peut-on ?) → <code>leave</code> → <code>transition</code> → <code>enter</code> → <code>entered</code> → <code>completed</code> → <code>announce</code> (annonce les transitions désormais possibles). Chaque événement existe en version générale (<code>workflow.leave</code>), par workflow (<code>workflow.advertisement.leave</code>) et par place ou transition.</p>`)}
+      { id: "voter", title: "Workflow + Voter : qui peut faire quoi, et quand", html: h`
+<p>Le workflow répond à « <strong>est-ce possible</strong> dans cet état ? ». Le voter répond à « <strong>cet utilisateur</strong> a-t-il le droit ? ». Les droits finaux combinent les deux :</p>
+${table(["Attribut du voter", "Règle"], [
+  ["<code>VIEW</code>", "publiée : tout le monde ; sinon le propriétaire, tant qu'elle n'est pas fermée"],
+  ["<code>PUBLISH</code>", "propriétaire <strong>et</strong> <code>can()</code> vrai pour <code>publish</code> ou <code>republish</code>"],
+  ["<code>CLOSE</code>, <code>ARCHIVE</code>", "propriétaire <strong>et</strong> <code>can()</code> vrai pour la transition"],
+  ["<code>DELETE</code>", "propriétaire <strong>et</strong> annonce encore en brouillon"],
+  ["<code>EDIT</code>", "propriétaire <strong>et</strong> annonce pas encore fermée"]
+])}
+<p>Chaque contrôleur et chaque gabarit pose une seule question (<code>is_granted('PUBLISH', advertisement)</code>). Le voter centralise les droits, le workflow centralise les états : chaque règle a un seul endroit où vivre. C'est l'aboutissement de tout le TP.</p>
+${note("exam", null, h`<p>« Pourquoi ne lister que les annonces publiées ? » → Un brouillon n'est pas encore destiné au public ; une annonce archivée est retirée, une annonce fermée est vendue. Le filtre est dans la <strong>requête</strong> du repository : si l'on filtrait dans Twig, les brouillons seraient chargés, comptés par la pagination, et un simple oubli dans un gabarit les exposerait.</p>`)}
 ` }
     ],
-    todo: ["Installer le composant Workflow", "Constantes <code>STATE_*</code> / <code>TRANSITION_*</code> et propriété <code>state</code>", "Configurer la machine à états avec <code>!php/const</code>", "Fixtures : annonces publiées, états variés pour <code>user@example.com</code>", "Ne lister que les annonces publiées", "Voter : VIEW, PUBLISH, CLOSE, ARCHIVE avec <code>can()</code> ; workflow injecté avec <code>#[Target]</code>", "Suppression limitée aux brouillons, actions publish/archive/close, tests"],
     retenir: [
-      "<code>state_machine</code> : une seule place à la fois ; <code>marking_store</code> sur la propriété <code>state</code>.",
-      "<code>can()</code> pour savoir, <code>apply()</code> pour faire (exception si impossible).",
-      "<code>!php/const</code> relie la configuration YAML aux constantes de l'entité.",
-      "Les droits combinent propriétaire et transitions possibles, dans le Voter.",
-      "Suppression : brouillon seulement ; modification : jamais une fois fermée."
+      "Une machine à états liste les états et les passages autorisés : les combinaisons absurdes deviennent impossibles.",
+      "<code>state_machine</code> = une seule place à la fois ; marking store sur la propriété <code>state</code>.",
+      "<code>can()</code> pour savoir, <code>apply()</code> pour faire (exception si impossible), puis <code>flush()</code>.",
+      "<code>!php/const</code> relie le YAML aux constantes de l'entité.",
+      "Workflow = possible dans cet état ? Voter = permis pour cet utilisateur ? Les droits combinent les deux."
     ]
   });
 })();
