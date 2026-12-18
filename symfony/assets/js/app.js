@@ -268,54 +268,69 @@
 
   /* ================== MÉMO ================== */
   const MEMO = [
-    ["setup", "Créer le projet du TP", "<code>symfony new --version=7.4 --webapp symfony-for-sale</code>"],
-    ["setup", "Lancer le serveur sans bloquer le terminal", "<code>symfony serve -d</code> (ou <code>composer start</code>, sans limite de durée)"],
-    ["setup", "<code>install</code> ou <code>update</code> ?", "<code>install</code> respecte le <code>composer.lock</code>. <code>update</code> recalcule les versions et réécrit le lock."],
-    ["outils", "Pourquoi un projet GitLab vide ?", "Sans README initial, l'historique de <code>symfony new</code> se pousse sans conflit."],
-    ["outils", "Langue du code et de l'interface", "Code en anglais, interface utilisateur en français."],
-    ["qualite", "PHP CS Fixer et PHPStan", "CS Fixer corrige la <b>forme</b> (@Symfony). PHPStan trouve les <b>erreurs de types</b> sans exécuter le code."],
-    ["qualite", "Types de Conventional Commits", "build, ci, chore, docs, feat, fix, perf, refactor, revert, style, test. Forme : <code>type(portée): sujet</code>"],
-    ["qualite", "Mots bloqués par git_blacklist", "<code>dump(</code> <code>var_dump(</code> <code>print_r(</code> <code>die(</code> <code>exit(</code> <code>exit;</code>"],
-    ["qualite", "Scripts Composer du TP", "<code>start</code>, <code>test:phpcs</code>, <code>test:phpstan</code>, <code>test:twigcs</code>, <code>test:yaml</code>, <code>test:codeception</code>, <code>test</code>, <code>fix:*</code>, <code>fix</code>, <code>db</code>"],
-    ["docker", "Fichier Compose de développement", "<code>compose.override.yaml</code>, fusionné automatiquement : ports exposés, Adminer, Mailpit."],
-    ["docker", "Adminer et PostgreSQL", "Adminer sur <code>7080</code>, PostgreSQL sur <code>5432</code>, volume <code>votre_login_database_data</code>."],
-    ["docker", "Tester la connexion à la base", "<code>bin/console dbal:run-sql \"SELECT 1\"</code>"],
-    ["entites", "Champs d'Advertisement", "title (string 100), description (text), price (int), createdAt (datetime_immutable), updatedAt (nullable), location (string 100)"],
-    ["entites", "Faire évoluer le schéma", "<code>make:entity</code> → <code>make:migration</code> → relire → <code>doctrine:migrations:migrate</code>"],
-    ["entites", "Que fait <code>composer db</code> ?", "drop --if-exists, create, migrate, fixtures:load : une base propre avec 500 annonces."],
-    ["controleurs", "Contraindre <code>{id}</code>", "<code>requirements: ['id' => '\\d+']</code> : <code>/advertisement/new</code> n'est plus capturée par show."],
-    ["controleurs", "Charger l'entité de la route", "L'EntityValueResolver lit <code>{id}</code>, appelle <code>find()</code> et renvoie 404 si rien n'est trouvé."],
-    ["controleurs", "Lien vers une route en Twig", "<code>path('app_advertisement_show', {id: advertisement.id})</code>"],
-    ["formulaires", "Codes HTTP d'un formulaire", "Invalide : <b>422</b>. Réussi : redirection <b>303</b> (Post/Redirect/Get)."],
-    ["formulaires", "Supprimer proprement", "Formulaire en POST + <code>csrf_token('delete' ~ id)</code> vérifié par <code>isCsrfTokenValid()</code>."],
-    ["formulaires", "<code>persist()</code> dans edit ?", "Inutile : l'entité est déjà suivie par Doctrine, <code>flush()</code> suffit."],
-    ["categories", "Côté propriétaire d'une relation", "Le ManyToOne (<code>Advertisement::$category</code>) qui porte la clé étrangère. L'autre côté a <code>mappedBy</code>."],
-    ["categories", "Catégorie aléatoire par annonce", "<code>'category' => fn () => CategoryStory::getRandom('categories')</code> : la fonction est rappelée à chaque annonce."],
-    ["performances", "Corriger le N+1", "<code>innerJoin('a.category', 'c')->addSelect('c')</code> : la catégorie est hydratée dans la même requête."],
-    ["performances", "Paginer efficacement", "Passer la <code>Query</code> à KnpPaginator : COUNT + LIMIT/OFFSET, 15 lignes hydratées."],
-    ["performances", "Lire <code>?page=3</code>", "<code>#[MapQueryParameter] int $page = 1</code>"],
-    ["tests", "Base des tests", "SQLite en fichier, schéma par <code>doctrine:schema:create</code>, transaction annulée après chaque test (<code>cleanup: true</code>)."],
-    ["tests", "Fournisseur de données Codeception", "Méthode <b>protected</b> + <code>#[DataProvider('nom')]</code> sur le test."],
-    ["tests", "Lancer un seul groupe", "<code>vendor/bin/codecept run -g available</code>"],
-    ["ci", "Runner du TP", "Exécuteur <code>shell</code> sur la VM, tags <code>php8.4</code> et <code>composer</code>."],
-    ["ci", "Avant les tests en CI", "<code>composer install</code> puis <code>bin/console sass:build</code>, sinon les pages plantent."],
-    ["ui", "Recherche insensible à la casse", "<code>LOWER(a.title) LIKE :search</code> avec <code>'%'.mb_strtolower($search).'%'</code>"],
-    ["ui", "Ajouter une couleur de thème", "<code>map-merge($theme-colors, ('accent1': …))</code> avant d'importer Bootstrap."],
-    ["securite", "Rôle de <code>supports()</code>", "Dire si le voter est concerné (attribut + sujet). <code>voteOnAttribute()</code> décide ensuite."],
-    ["securite", "Protéger une action", "<code>#[IsGranted(AdvertisementVoter::EDIT, 'advertisement')]</code> : cacher le bouton ne suffit pas."],
-    ["securite", "Propriétaire automatique", "<code>#[Gedmo\\Blameable(on: 'create')]</code> sur <code>owner</code>."],
-    ["inscription", "Mot de passe à la création", "Champ <code>plainPassword</code> non mappé, haché par le contrôleur avec <code>hashPassword()</code>."],
-    ["inscription", "E-mails en développement", "Mailpit (interface sur 8025), Messenger en <code>sync</code> pour dev et test."],
-    ["inscription", "Bloquer les comptes non vérifiés", "Un écouteur <code>RequestEvent</code> redirige, sauf requêtes secondaires et routes exclues."],
-    ["console", "Options de app:purge-registration", "<code>--days=N</code> (VALUE_REQUIRED, défaut 30), <code>--delete</code> et <code>--force</code> (VALUE_NONE)."],
-    ["console", "Codes de retour", "<code>Command::SUCCESS</code> (0), <code>FAILURE</code> (1), <code>INVALID</code> (2)."],
-    ["likes", "Qui peut aimer ?", "Un utilisateur connecté qui n'est pas l'auteur. L'anonyme ne voit que le nombre."],
-    ["likes", "Live Component", "<code>#[LiveProp]</code> pour l'état, <code>#[LiveAction]</code> pour l'action, droit revérifié côté serveur."],
-    ["workflow", "États et transitions", "draft →publish→ published →close→ closed (final) · published →archive→ archived →republish→ published"],
-    ["workflow", "Tester puis appliquer", "<code>$workflow->can($ad, 'close')</code> puis <code>apply()</code>. En Twig : <code>workflow_can()</code>."]
+    ["setup", "Pourquoi Symfony compile-t-il sa configuration dans <code>var/cache/</code> ?", "PHP oublie tout entre deux requêtes. Relire tout le YAML à chaque fois serait lent : Symfony le transforme une fois en code PHP prêt à charger."],
+    ["setup", "À quoi sert le contrôleur frontal <code>public/index.php</code> ?", "Unique point d'entrée : toutes les requêtes suivent le même chemin, donc les règles communes (sécurité, erreurs) s'appliquent partout. Seul <code>public/</code> est exposé."],
+    ["setup", "Pourquoi versionner <code>composer.lock</code> mais pas <code>vendor/</code> ?", "Le lock fige les versions exactes : équipe, CI et production installent le même code. <code>vendor/</code> se régénère avec <code>composer install</code>."],
+    ["setup", "Pourquoi <code>.env</code> et <code>.env.local</code> ?", "<code>.env</code> est versionné : valeurs par défaut sans secret. <code>.env.local</code> ne l'est jamais : mots de passe et réglages personnels."],
+    ["outils", "Pourquoi un dépôt distant ?", "Sauvegarde (le disque <code>/working</code> peut être vidé), référence commune de l'équipe, et déclencheur de la CI à chaque push."],
+    ["outils", "Quelle règle pour savoir quoi versionner ?", "On versionne la source, ce qui ne se recalcule pas. Ce qui se régénère (<code>vendor/</code>, <code>var/</code>, fichiers compilés) et les secrets restent dehors."],
+    ["outils", "À quoi sert Conventional Commits ?", "Un historique lisible par des outils : changelog et numéro de version automatiques (<code>feat</code> → mineure, <code>fix</code> → correctif)."],
+    ["qualite", "Pourquoi automatiser la qualité ?", "Plus un défaut est détecté tôt, moins il coûte : IDE → commit (GrumPHP) → push (CI) → jamais en production."],
+    ["qualite", "CS Fixer, PHPStan, tests : qui vérifie quoi ?", "CS Fixer : la <b>forme</b>. PHPStan : la <b>cohérence des types</b>, sans exécuter. Tests : le <b>comportement</b>. Aucun ne remplace les autres."],
+    ["qualite", "Pourquoi des scripts Composer ?", "Une seule définition des tâches : la CI lance exactement les mêmes commandes que toi (<code>composer test</code>)."],
+    ["qualite", "Pourquoi GrumPHP ne suffit-il pas ?", "Un hook se contourne avec <code>--no-verify</code>. GrumPHP évite les erreurs bêtes ; la garantie, c'est la CI côté serveur."],
+    ["docker", "Quel problème Docker résout-il ?", "« Ça marche chez moi » : l'environnement est décrit dans un fichier versionné, identique pour tous, CI comprise."],
+    ["docker", "Image, conteneur, volume", "Image = modèle (une classe). Conteneur = instance jetable (un objet). Volume = données qui survivent au conteneur. <code>down -v</code> les détruit."],
+    ["docker", "Pourquoi <code>compose.override.yaml</code> ?", "Fusionné automatiquement, il sépare les conforts de développement (ports, Adminer, Mailpit) de ce qui est nécessaire partout."],
+    ["entites", "Data Mapper : qui fait quoi ?", "L'entité est un objet PHP simple. Le <b>Repository</b> lit, l'<b>EntityManager</b> écrit. L'entité se teste sans base."],
+    ["entites", "<code>persist()</code> ou <code>flush()</code> ?", "<code>persist()</code> : surveiller un <b>nouvel</b> objet, sans SQL. <code>flush()</code> : écrire tous les changements en une transaction (Unit of Work)."],
+    ["entites", "Pourquoi des migrations plutôt que <code>schema:update</code> ?", "Versionnées, relues, rejouées dans le même ordre partout et réversibles. <code>schema:update</code> ne laisse aucune trace."],
+    ["entites", "Pourquoi le prix est-il un entier ?", "Un float ne représente pas exactement 0,1 : des centimes se perdent. Pour de l'argent : entier ou DECIMAL, jamais float."],
+    ["controleurs", "Repository, contrôleur, gabarit", "Repository = requêtes. Contrôleur = orchestration (mince). Gabarit = affichage. Chacun change pour ses propres raisons."],
+    ["controleurs", "Pourquoi <code>path()</code> plutôt qu'une URL écrite ?", "Le nom de route est stable : si l'URL change, aucun lien ne casse."],
+    ["controleurs", "Qu'apporte l'injection de dépendances ?", "Le contrôleur demande un service par son type, le conteneur le fournit. Découplage, service partagé, remplaçable en test."],
+    ["controleurs", "Pourquoi Twig protège-t-il du XSS ?", "<code>{{ }}</code> échappe le HTML : un <code>&lt;script&gt;</code> saisi s'affiche comme du texte."],
+    ["formulaires", "Pourquoi valider côté serveur ?", "Les attributs HTML se contournent. Les <code>#[Assert]</code> sur l'entité s'appliquent quel que soit le chemin (formulaire, commande, fixtures)."],
+    ["formulaires", "Pourquoi Post/Redirect/Get ?", "Après un POST réussi, une redirection <b>303</b> : un F5 rejoue un GET sans effet au lieu de recréer l'annonce. Invalide : <b>422</b>."],
+    ["formulaires", "Comment le jeton CSRF protège-t-il ?", "Un site malveillant peut faire envoyer une requête avec ton cookie, mais ne peut pas lire le jeton lié à ta session."],
+    ["formulaires", "Pourquoi jamais de suppression en GET ?", "GET doit être sans effet : préchargement, robots, balise <code>&lt;img&gt;</code> peuvent le déclencher. Suppression en POST + CSRF."],
+    ["categories", "Côté propriétaire d'une relation", "Le ManyToOne, qui porte la clé étrangère. Seul lui est lu au <code>flush()</code> ; l'autre côté (<code>mappedBy</code>) n'est qu'un reflet."],
+    ["categories", "Pourquoi le chargement paresseux ?", "Sinon charger une annonce chargerait toute la base de proche en proche. Doctrine place un proxy, chargé au premier accès."],
+    ["categories", "Pourquoi <code>fn () =&gt;</code> dans une fabrique ?", "La fonction est rappelée pour chaque objet : chaque annonce reçoit une catégorie différente."],
+    ["performances", "D'où vient le N+1 et comment le corriger ?", "Lazy loading dans une boucle : 1 requête + 1 par élément. Remède : jointure + <code>addSelect()</code> (fetch join)."],
+    ["performances", "Pourquoi paginer une <code>Query</code> ?", "KnpPaginator ajoute LIMIT/OFFSET et COUNT en SQL. Un tableau serait déjà entièrement chargé."],
+    ["performances", "Pourquoi <code>#[MapEntity(expr: …)]</code> ?", "Choisir la requête de chargement (annonce + catégorie en une fois) tout en gardant le 404 automatique."],
+    ["tests", "À quoi sert vraiment un test ?", "Détecter les régressions : il fige un comportement attendu et permet de modifier le code sans peur."],
+    ["tests", "Comment fonctionne un test fonctionnel sans serveur ?", "Codeception fabrique une <code>Request</code>, la passe au Kernel et analyse la <code>Response</code>. Pas de JavaScript."],
+    ["tests", "Pourquoi isoler la base de test ?", "Base séparée, schéma recréé, transaction annulée après chaque test (<code>cleanup: true</code>) : chaque test part d'un état connu."],
+    ["ci", "Pourquoi l'intégration continue ?", "Tests automatiques à chaque push, sur une machine neutre, visibles et non contournables."],
+    ["ci", "GitLab, runner, tags", "GitLab orchestre, le runner exécute. Un job va sur un runner qui possède <b>tous</b> ses tags. Échec = code de sortie non nul."],
+    ["ci", "Pourquoi <code>sass:build</code> et des artefacts en CI ?", "La CI part de zéro : tout ce qui se compile doit l'être. Les artefacts <code>on_failure</code> gardent la page vue par le test en échec."],
+    ["ui", "Pourquoi <code>setParameter()</code> ?", "La valeur part séparément de la requête : elle n'est jamais interprétée comme du SQL. Jamais de concaténation."],
+    ["ui", "Pourquoi la recherche en GET ?", "Elle ne modifie rien : URL partageable, retour arrière sans renvoi, combinable avec la pagination."],
+    ["ui", "AssetMapper en une phrase", "Modules JS natifs + importmap, sans Node ni bundler. Fichiers renommés selon leur contenu pour un cache sans risque."],
+    ["ui", "Ordre du Sass de Bootstrap", "Variables redéfinies <b>avant</b> l'import (<code>!default</code>), <code>map-merge</code> après les variables, puis Bootstrap complet."],
+    ["securite", "Authentification ou autorisation ?", "Authentification = qui es-tu (connexion, 401). Autorisation = as-tu le droit (403)."],
+    ["securite", "Comment stocker un mot de passe ?", "Empreinte salée par un algorithme volontairement lent (bcrypt, argon2). Jamais en clair, jamais chiffré."],
+    ["securite", "<code>#[IsGranted]</code> ou <code>is_granted()</code> ?", "Les deux : l'attribut <b>protège</b> l'action, la fonction Twig <b>masque</b> le bouton. Masquer n'est pas protéger."],
+    ["securite", "Pourquoi un Voter ?", "Règle qui dépend de l'objet, écrite une fois et réutilisée partout : <code>supports()</code> puis <code>voteOnAttribute()</code>."],
+    ["inscription", "Pourquoi un lien signé est-il infalsifiable ?", "La signature HMAC dépend de l'URL et d'une clé secrète du serveur : changer l'id ou l'expiration l'invalide. Rien à stocker."],
+    ["inscription", "Pourquoi Messenger pour les e-mails ?", "Envoi asynchrone : réponse immédiate, réessai si le serveur mail tombe. Sans worker, on route en <code>sync</code> (dev, test)."],
+    ["inscription", "Pourquoi un événement maison ?", "Le contrôleur annonce « inscrit », un écouteur envoie l'e-mail. On ajoute des réactions sans toucher au contrôleur (Observateur)."],
+    ["inscription", "Pourquoi un écouteur <code>kernel.request</code> ?", "Pour une règle valable sur toutes les pages. Requête principale seulement, routes nécessaires exclues, sinon boucle."],
+    ["console", "Pourquoi une commande plutôt qu'une page ?", "Tâche de maintenance lancée par cron : pas d'humain, pas de limite de temps, pas d'URL à protéger."],
+    ["console", "Une commande destructrice sûre", "Afficher par défaut, <code>--delete</code> pour agir, confirmation pour l'humain, <code>--force</code> pour cron. Code de retour 0 = succès."],
+    ["console", "<code>DELETE</code> DQL : avantage et limite", "Une seule requête, rien en mémoire. Mais il contourne l'Unit of Work : aucun événement Doctrine."],
+    ["likes", "ManyToMany et EXTRA_LAZY", "Table de jointure à deux colonnes. EXTRA_LAZY : <code>count()</code> et <code>contains()</code> deviennent des requêtes ciblées."],
+    ["likes", "Twig Component", "Classe PHP + gabarit : la logique d'affichage tient en un endroit. <code>this.likesCount</code> → <code>getLikesCount()</code>."],
+    ["likes", "Live Component", "Le navigateur envoie l'état (LiveProp) et l'action (LiveAction), le serveur redessine en Twig. L'état n'est pas fiable : droits revérifiés."],
+    ["workflow", "Pourquoi une machine à états ?", "Trois booléens = 8 combinaisons dont des absurdes. La machine n'autorise que les états et passages prévus."],
+    ["workflow", "États et transitions du TP", "draft →publish→ published →close→ closed (final) · published →archive→ archived →republish→ published"],
+    ["workflow", "<code>can()</code> ou <code>apply()</code> ?", "<code>can()</code> : possible ? sans rien changer. <code>apply()</code> : faire, exception sinon ; puis <code>flush()</code>."],
+    ["workflow", "Workflow et Voter", "Workflow : possible dans cet état ? Voter : permis pour cet utilisateur ? Les droits combinent les deux."]
   ];
   function memo() {
-    const known = new Set(store.get("known", []));
+    const known = new Set(store.get("memo-known-v2", []));
     let filter = "all", hideKnown = false, order = MEMO.map((_, i) => i);
     const flipped = new Set();
     const CMDS = [
@@ -364,14 +379,14 @@
         $(".front", card).setAttribute("aria-hidden", on); $(".back", card).setAttribute("aria-hidden", !on);
       }));
       $$("[data-known]", deck).forEach((b) => b.addEventListener("click", () => {
-        const i = +b.dataset.known; known.has(i) ? known.delete(i) : known.add(i); store.set("known", [...known]); draw();
+        const i = +b.dataset.known; known.has(i) ? known.delete(i) : known.add(i); store.set("memo-known-v2", [...known]); draw();
         const nb = $(`[data-known="${i}"]`, deck); if (nb) nb.focus();
       }));
     }
     $("[data-f]", main).addEventListener("change", (e) => { filter = e.target.value; draw(); });
     $("[data-hide]", main).addEventListener("change", (e) => { hideKnown = e.target.checked; draw(); });
     $("[data-shuffle]", main).addEventListener("click", () => { order = order.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); draw(); });
-    $("[data-resetk]", main).addEventListener("click", () => { known.clear(); store.set("known", []); draw(); });
+    $("[data-resetk]", main).addEventListener("click", () => { known.clear(); store.set("memo-known-v2", []); draw(); });
     draw();
   }
 
