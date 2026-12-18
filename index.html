@@ -1,55 +1,137 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Symfony For Sale · révisions</title>
-  <meta name="description" content="Cours complet, simulateurs interactifs, scène 3D et quiz pour réviser le TP Symfony For Sale (Programmation Web S5, Symfony 7.4).">
-  <meta name="claude:search" content="Symfony 7.4, TP Symfony For Sale, cours, quiz, Doctrine, Twig, formulaires, Voter, workflow, Codeception, GitLab CI, GrumPHP">
-  <meta name="theme-color" content="#fbfaf6">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f7a55'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='700' font-size='15' text-anchor='middle' fill='white'%3Esf%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/site.css?v=2">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Révisions BUT 3 Informatique · IUT de Reims</title>
+  <meta name="description" content="Toutes les révisions du semestre 5 du BUT 3 Informatique au même endroit : Optimisation, MR509 Modélisation, MR507A Données massives, MR518 Qualité algorithmique et Symfony." />
+  <meta name="theme-color" content="#06070b" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff6a3d'/%3E%3Cstop offset='.35' stop-color='%238b5cf6'/%3E%3Cstop offset='.65' stop-color='%2306b6d4'/%3E%3Cstop offset='1' stop-color='%2316a36f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%2306070b'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='url(%23g)' stroke-width='3.2'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23fff'/%3E%3C/svg%3E" />
+  <script>/* anciens liens du site Symfony (#/cours/...) */ if (/^#\/./.test(location.hash)) location.replace("symfony/" + location.hash);</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="hub/hub.css?v=2" />
 </head>
 <body>
-  <a class="skip" href="#main">Aller au contenu</a>
-  <header class="top">
-    <a class="brand" href="#/" aria-label="Symfony For Sale, accueil"><span class="brand-mark" aria-hidden="true">sf</span><span>Symfony For Sale<small>Révisions · Programmation Web S5</small></span></a>
-    <nav class="nav" id="nav" aria-label="Navigation principale">
-      <a href="#/" data-nav="home" data-ico="home">Accueil</a>
-      <a href="#/cours" data-nav="cours" data-ico="book">Cours</a>
-      <a href="#/atelier" data-nav="atelier" data-ico="flask">Atelier</a>
-      <a href="#/memo" data-nav="memo" data-ico="cards">Mémo</a>
-      <a href="#/quiz" data-nav="quiz" data-ico="quiz">Quiz</a>
+  <a class="skip" href="#matieres">Aller aux matières</a>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="top" id="top">
+    <a class="logo" href="./" aria-label="Révisions BUT 3, accueil">
+      <span class="logo-mark" aria-hidden="true"></span>
+      <span class="logo-text">Révisions<small>BUT 3 Info · S5</small></span>
+    </a>
+    <nav class="top-nav" aria-label="Sections">
+      <a href="#matieres">Matières</a>
+      <a href="#methode">Méthode</a>
+      <a href="#progression">Progression</a>
     </nav>
-    <div class="top-right">
-      <button type="button" class="search-btn" data-search aria-label="Rechercher (Ctrl+K)" data-ico="search"><span class="lbl">Rechercher</span><kbd>Ctrl K</kbd></button>
-      <button type="button" class="icon-btn burger" aria-label="Menu" aria-expanded="false" aria-controls="nav"></button>
-    </div>
+    <a class="top-cta" href="#matieres">Commencer <span aria-hidden="true">→</span></a>
   </header>
-  <div class="readbar" id="readbar" aria-hidden="true"></div>
-  <main id="main" tabindex="-1"></main>
 
-  <div class="pal-bg" id="pal" hidden>
-    <div class="pal" role="dialog" aria-modal="true" aria-label="Recherche">
-      <div class="pal-in"><span aria-hidden="true" data-ico="search"></span><input id="palIn" type="text" placeholder="Chapitre, notion, simulateur…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palRes" aria-autocomplete="list" aria-label="Rechercher dans le site"><kbd>Échap</kbd></div>
-      <div class="pal-res" id="palRes" role="listbox" aria-label="Résultats"></div>
+  <main>
+    <!-- ================= Hero ================= -->
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow reveal"><span class="pulse" aria-hidden="true"></span>IUT de Reims · BUT 3 Informatique · Semestre 5</p>
+        <h1 class="reveal">Toutes tes révisions,<br /><em>au même endroit.</em></h1>
+        <p class="lead reveal">Cinq matières, cinq sites. Chacun garde son style et sa méthode&nbsp;: des leçons expliquées simplement, des audios, des simulateurs et des quiz pour arriver serein le jour de l'examen.</p>
+        <div class="hero-actions reveal">
+          <a class="btn btn-light" href="#matieres">Choisir une matière <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" id="resume" href="#matieres" hidden></a>
+        </div>
+        <dl class="hero-stats reveal">
+          <div><dt>Matières</dt><dd data-count="5">5</dd></div>
+          <div><dt>Leçons</dt><dd data-count="63">63</dd></div>
+          <div><dt>Questions</dt><dd data-count="744">744</dd></div>
+          <div><dt>Audios</dt><dd data-count="23">23</dd></div>
+        </dl>
+      </div>
+
+      <div class="stage" id="stage">
+        <div class="stage-ring" aria-hidden="true"></div>
+        <canvas id="orbit" aria-label="Les cinq matières en orbite. Clique sur une planète pour ouvrir la matière." role="img"></canvas>
+        <div class="stage-labels" id="labels" aria-hidden="true"></div>
+        <div class="stage-fallback" aria-hidden="true">
+          <span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span>
+        </div>
+        <p class="stage-hint"><span class="kbd">Survole</span> une planète · <span class="kbd">clique</span> pour l'ouvrir</p>
+      </div>
+    </section>
+
+    <!-- ================= Bandeau défilant ================= -->
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track" id="ticker"></div>
     </div>
-  </div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <canvas id="confetti" aria-hidden="true"></canvas>
 
+    <!-- ================= Matières ================= -->
+    <section class="section" id="matieres">
+      <header class="sec-head reveal">
+        <p class="kicker"><span>01</span> Matières</p>
+        <h2>Choisis ta matière.</h2>
+        <p>Chaque matière est un site à part entière, avec ses couleurs, sa progression et ses outils. Tu passes de l'une à l'autre avec le bouton <b>Toutes les matières</b>, en bas à droite de chaque site.</p>
+      </header>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <!-- ================= Méthode ================= -->
+    <section class="section method" id="methode">
+      <header class="sec-head reveal">
+        <p class="kicker"><span>02</span> Méthode</p>
+        <h2>Réviser en quatre couches.</h2>
+        <p>La même recette marche pour toutes les matières. Chaque couche s'appuie sur la précédente.</p>
+      </header>
+      <div class="method-grid">
+        <div class="stack-wrap reveal" aria-hidden="true">
+          <div class="stack" id="stack">
+            <div class="layer" style="--z:3"><span>04</span><b>Quiz</b></div>
+            <div class="layer" style="--z:2"><span>03</span><b>Pratique</b></div>
+            <div class="layer" style="--z:1"><span>02</span><b>Audio</b></div>
+            <div class="layer" style="--z:0"><span>01</span><b>Leçon</b></div>
+          </div>
+        </div>
+        <ol class="steps">
+          <li class="reveal" data-step="0"><span class="step-n">01</span><div><h3>Lis la leçon</h3><p>Commence par l'encadré « expliqué simplement », puis le cours, les pièges et le résumé à retenir.</p></div></li>
+          <li class="reveal" data-step="1"><span class="step-n">02</span><div><h3>Écoute l'audio</h3><p>Optimisation et MR518 ont une version audio de chaque leçon, racontée comme à un enfant. Parfait dans le bus.</p></div></li>
+          <li class="reveal" data-step="2"><span class="step-n">03</span><div><h3>Pratique</h3><p>Labo TSP, modules interactifs, simulateurs Symfony, algos en pseudo-code avec mode entraînement.</p></div></li>
+          <li class="reveal" data-step="3"><span class="step-n">04</span><div><h3>Teste-toi</h3><p>Entraînement par leçon, puis examen blanc chronométré. La veille : « Mes erreurs » et la fiche mémo.</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= Progression ================= -->
+    <section class="section" id="progression">
+      <header class="sec-head reveal">
+        <p class="kicker"><span>03</span> Progression</p>
+        <h2>Où tu en es.</h2>
+        <p>Calculé à partir des leçons marquées comme lues sur cet appareil. Rien n'est envoyé nulle part.</p>
+      </header>
+      <div class="progress reveal">
+        <div class="ring-box">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a3d" /><stop offset=".33" stop-color="#8b5cf6" /><stop offset=".66" stop-color="#06b6d4" /><stop offset="1" stop-color="#16a36f" /></linearGradient></defs>
+            <circle cx="60" cy="60" r="52" class="ring-bg" />
+            <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg" />
+          </svg>
+          <div class="ring-label"><b id="ringPct">0 %</b><span id="ringSub">0 / 63 leçons</span></div>
+        </div>
+        <ul class="bars" id="bars"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-inner">
+      <span class="logo-mark small" aria-hidden="true"></span>
+      <p>Révisions BUT 3 Informatique · IUT de Reims. Les corrigés sont des propositions, pas les corrigés officiels.</p>
+      <a href="#top">Haut de page ↑</a>
+    </div>
+  </footer>
+
+  <script src="shared/revisions-nav.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
-  <script src="assets/js/art.js?v=2"></script>
-  <script src="assets/js/kit.js?v=2"></script>
-  <script src="assets/js/chapters-a.js?v=2"></script>
-  <script src="assets/js/chapters-b.js?v=2"></script>
-  <script src="assets/js/questions.js?v=2"></script>
-  <script src="assets/js/scene3d.js?v=2"></script>
-  <script src="assets/js/widgets.js?v=2"></script>
-  <script src="assets/js/quiz.js?v=2"></script>
-  <script src="assets/js/app.js?v=2"></script>
+  <script src="hub/hub.js?v=2"></script>
 </body>
 </html>

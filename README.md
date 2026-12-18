@@ -1,19 +1,33 @@
-# Symfony For Sale · révisions
+# Révisions · BUT 3 Informatique · S5
 
-Site de révision du TP « Symfony For Sale » (Programmation Web S5, Symfony 7.4) :
+Toutes les révisions du semestre 5 au même endroit. Le menu principal (à la racine) présente les matières dans une scène 3D. Chaque matière est **un site à part entière**, avec son propre style, sa progression et ses outils.
 
-- **Cours** : 17 chapitres qui suivent le sujet, du `symfony new` au workflow des annonces, avec du code commenté, les pièges, le travail à réaliser et l'essentiel à retenir.
-- **Scène 3D** : le trajet d'une requête dans Symfony (routeur, pare-feu, voter, formulaire, Doctrine, Twig), plus le schéma des entités en 3D.
-- **Atelier** : 11 simulateurs (terminal, GrumPHP, routeur, validation, N+1, GitLab CI, thème Bootstrap, voter, mot de passe, Live Component, workflow).
-- **Mémo** : fiches à retourner et commandes à connaître.
-- **Quiz** : plus de 200 questions, 5 modes (entraînement, examen blanc, survie, contre-la-montre, mes erreurs), séries, records.
+| Dossier | Matière | Contenu |
+|---|---|---|
+| [`optimisation/`](optimisation/) | Optimisation et métaheuristiques (Z. Guessoum) | 11 leçons, 132 questions, 11 audios, 12 algos en pseudo-code, labo TSP |
+| [`mr509/`](mr509/) | MR509 · Modélisation mathématique et statistique (F. Blanchard) | 13 leçons, 139 questions, modules interactifs |
+| [`mr507/`](mr507/) | MR507A · Données massives et machine learning (F. Blanchard) | 10 leçons, 99 questions, modules interactifs |
+| [`mr518/`](mr518/) | MR518 · Qualité algorithmique (TD 1 à 3) | 12 leçons, 168 questions, 12 audios, 29 algos en pseudo-code |
+| [`symfony/`](symfony/) | Programmation Web · Symfony For Sale (Symfony 7.4) | 17 chapitres, 206 questions, scène 3D, 11 simulateurs |
 
-Site statique sans étape de build : HTML, CSS et JavaScript, Three.js chargé depuis jsDelivr. La progression est enregistrée dans le `localStorage` du navigateur.
+## Structure
+
+```
+index.html            menu principal
+hub/                  styles et scène 3D du menu (Three.js 0.159)
+shared/revisions-nav.js
+                      liste des matières + bouton « Toutes les matières »
+                      ajouté en bas à droite de chaque site
+optimisation/ mr509/ mr507/ mr518/ symfony/
+                      un site autonome par matière
+```
+
+Sites statiques sans étape de build : HTML, CSS et JavaScript. La progression de chaque matière est enregistrée dans le `localStorage` du navigateur (clés séparées par matière). Le menu principal la relit pour afficher l'avancement global.
 
 ## Lancer en local
 
 ```bash
-python -m http.server 8519
+python -m http.server 8614
 ```
 
-puis ouvrir http://localhost:8519.
+puis ouvrir http://localhost:8614.

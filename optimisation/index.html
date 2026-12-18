@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Optimisation · Révisions</title>
+  <meta name="description" content="Cours complet, labo interactif et quiz pour réviser l'optimisation par métaheuristiques (BUT S5, IUT de Reims) : tabou, génétique, fourmis, recuit simulé, algorithme hongrois." />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='30%25' cy='25%25' r='90%25'%3E%3Cstop offset='0' stop-color='%23ffc65c'/%3E%3Cstop offset='.55' stop-color='%23ff6a3d'/%3E%3Cstop offset='1' stop-color='%23e23a5e'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css?v=6" />
+</head>
+<body>
+  <header class="topbar">
+    <button class="burger" id="burger" aria-label="Ouvrir le menu"><span></span><span></span></button>
+    <a href="#/" class="brand"><span class="brand-logo" aria-hidden="true"></span><span class="brand-text">Optimisation <small>Académie · BUT S5</small></span></a>
+    <nav class="topnav">
+      <a href="#/" data-nav="home">Aperçu</a>
+      <a href="#/cours" data-nav="cours">Leçons</a>
+      <a href="#/algos" data-nav="algos">Algos</a>
+      <a href="#/labo" data-nav="labo">Labo</a>
+      <a href="#/memo" data-nav="memo">Fiche mémo</a>
+      <a href="#/quiz" data-nav="quiz" class="nav-quiz">Quiz</a>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-course">
+        <div class="side-art" id="sideArt"></div>
+        <div class="side-title">Métaheuristiques</div>
+        <div class="side-progress"><span id="sideCount">0 / 0 leçons</span><div class="bar"><i id="sideBar"></i></div></div>
+      </div>
+      <div class="sidebar-head">Leçons</div>
+      <ol class="chapter-list" id="chapterList"></ol>
+      <div class="sidebar-foot">
+        <a href="#/algos" class="btn btn-block side-algos">Algos en pseudo-code</a>
+        <a href="#/quiz" class="btn btn-primary btn-block">Lancer un quiz</a>
+      </div>
+    </aside>
+    <div class="backdrop" id="backdrop"></div>
+    <main class="content" id="app" tabindex="-1"></main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <canvas id="confetti"></canvas>
+
+  <script src="assets/js/art.js?v=4"></script>
+  <script src="assets/js/chapters.js?v=4"></script>
+  <script src="assets/js/questions.js?v=4"></script>
+  <script src="assets/js/lab.js?v=4"></script>
+  <script src="assets/js/quiz.js?v=5"></script>
+  <script src="assets/js/algos.js?v=4"></script>
+  <script src="assets/js/audio.js?v=4"></script>
+  <script src="assets/js/app.js?v=5"></script>
+  <script src="../shared/revisions-nav.js?v=1" data-site="optimisation" defer></script>
+</body>
+</html>
